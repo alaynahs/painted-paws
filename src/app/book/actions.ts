@@ -590,6 +590,12 @@ export async function getBookedHours(
 export async function getUnavailableDates(
   startDate: string,
   endDate: string,
+  // The daily appointment cap exists to keep the customer-facing calendar
+  // from overbooking a solo groomer — it was never meant to stop the
+  // groomer herself from adding one more appointment on a day she knows
+  // she can fit it in. A day she's explicitly closed/blocked still shows
+  // as unavailable either way.
+  isAdmin: boolean = false,
 ): Promise<string[]> {
   const supabase = await createClient();
 
@@ -610,6 +616,8 @@ export async function getUnavailableDates(
   ]);
 
   const unavailable = new Set((blocks ?? []).map((b) => b.blocked_date as string));
+
+  if (isAdmin) return Array.from(unavailable);
 
   const countByDate = new Map<string, number>();
   for (const a of appts ?? []) {

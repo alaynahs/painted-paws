@@ -991,7 +991,9 @@ export default function BookingFlow({
             value={date}
             onChange={setDate}
             minDate={todayISO()}
-            loadUnavailableDates={getUnavailableDates}
+            loadUnavailableDates={(start, end) =>
+              getUnavailableDates(start, end, isAdmin)
+            }
           />
         </div>
         {config.advanceBookingDiscount.active && (
