@@ -13,9 +13,9 @@ import {
 export default async function BookPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; pet?: string }>;
 }) {
-  const { error } = await searchParams;
+  const { error, pet: preselectedPetId } = await searchParams;
   const supabase = await createClient();
   const {
     data: { user },
@@ -136,7 +136,12 @@ export default async function BookPage({
       )}
 
       <div className="mt-8">
-        <BookingFlow pets={pets} config={config} customerId={user.id} />
+        <BookingFlow
+          pets={pets}
+          config={config}
+          customerId={user.id}
+          initialPetId={preselectedPetId}
+        />
       </div>
     </div>
   );

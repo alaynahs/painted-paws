@@ -187,6 +187,7 @@ export default function BookingFlow({
   isAdmin = false,
   config,
   customerId,
+  initialPetId,
 }: {
   pets: Pet[];
   mode?: "create" | "edit";
@@ -198,8 +199,12 @@ export default function BookingFlow({
   isAdmin?: boolean;
   config: PricingConfig;
   customerId?: string;
+  // Pre-picks this pet (e.g. one just added on the add-a-pet page).
+  initialPetId?: string;
 }) {
-  const [petId, setPetId] = useState(pets[0]?.id ?? "");
+  const [petId, setPetId] = useState(
+    pets.find((p) => p.id === initialPetId)?.id ?? pets[0]?.id ?? "",
+  );
   const pet = pets.find((p) => p.id === petId) ?? pets[0];
   const tooYoungToBook =
     pet?.species === "dog" &&

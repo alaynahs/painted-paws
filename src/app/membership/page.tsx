@@ -134,7 +134,7 @@ export default async function MembershipPage({
           <p className="mt-4 text-sm text-muted">
             Memberships are for dogs right now. Add a dog to your pet
             profile to enroll.{" "}
-            <Link href="/account/pets/new" className="text-accent-dark hover:underline">
+            <Link href="/account/pets/new?next=/membership" className="text-accent-dark hover:underline">
               Add a pet
             </Link>
           </p>
@@ -195,7 +195,7 @@ export default async function MembershipPage({
           <p className="mt-4 text-sm text-muted">
             Groom packs are for dogs right now. Add a dog to the pet profile
             to buy one.{" "}
-            <Link href="/account/pets/new" className="text-accent-dark hover:underline">
+            <Link href="/account/pets/new?next=/membership" className="text-accent-dark hover:underline">
               Add a pet
             </Link>
           </p>

@@ -51,15 +51,30 @@ export async function createPet(formData: FormData) {
   // foreign key can't fail if the signup trigger didn't create one.
   await supabase.from("profiles").upsert({ id: user.id });
 
-  const { error } = await supabase.from("pets").insert({
-    owner_id: user.id,
-    ...fields,
-  });
+  const { data: pet, error } = await supabase
+    .from("pets")
+    .insert({
+      owner_id: user.id,
+      ...fields,
+    })
+    .select("id")
+    .single();
 
-  if (error) {
-    redirect(`/account/pets/new?error=${encodeURIComponent(error.message)}`);
+  if (error || !pet) {
+    redirect(
+      `/account/pets/new?error=${encodeURIComponent(error?.message ?? "Could not add pet")}`,
+    );
   }
-  redirect("/account");
+
+  // Straight on to booking with the new pet already picked, so a new
+  // customer never lands on a dead end after the add-a-pet step. A page
+  // that sent them here for another reason (e.g. membership) can pass a
+  // same-site `next` path to come back to instead.
+  const next = (formData.get("next") as string | null) ?? "";
+  if (next.startsWith("/") && !next.startsWith("//") && !next.includes("\\")) {
+    redirect(next);
+  }
+  redirect(`/book?pet=${pet.id}`);
 }
 
 // Lets an admin add a pet's first profile on a customer's behalf (e.g. a
