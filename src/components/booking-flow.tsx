@@ -236,7 +236,9 @@ export default function BookingFlow({
   );
   // Customers book in four short steps; admin and edit screens keep the
   // single long form (stepped === false shows every section at once).
-  const stepped = mode === "create" && !isAdmin;
+  // New bookings (customer and owner) go step by step; editing stays one page.
+  const stepped = mode === "create";
+  const formRef = useRef<HTMLFormElement>(null);
   const [step, setStep] = useState(1);
   // "Show all add-ons" — the first few cheapest are always visible.
   const [addOnsOpen, setAddOnsOpen] = useState(false);
@@ -800,7 +802,10 @@ export default function BookingFlow({
   const show = (n: number) => !stepped || step === n;
   function goToStep(n: number) {
     setStep(n);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    // Scroll to the top of the form, not the page, so embedded flows (the
+    // owner's multi-pet booking) keep the pet picker above in view.
+    const top = (formRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 24;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   }
   const STEP_LABELS = ["Pet & service", "Extras", "Day & time", "Review & pay"];
   const nextLabel =
@@ -887,6 +892,7 @@ export default function BookingFlow({
 
   return (
     <form
+      ref={formRef}
       action={action ?? (mode === "edit" ? updateAppointment : createAppointment)}
       onSubmit={() => setSubmitting(true)}
       className={

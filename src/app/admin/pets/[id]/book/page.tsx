@@ -26,7 +26,7 @@ export default async function AdminBookForPetPage({
   const config = await getPricingConfig();
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-16">
+    <div className="mx-auto max-w-5xl px-6 py-16">
       <p className="text-sm font-medium tracking-wide text-accent-dark uppercase">
         Admin · Book Appointment
       </p>
