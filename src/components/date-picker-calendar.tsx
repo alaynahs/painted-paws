@@ -28,12 +28,18 @@ export default function DatePickerCalendar({
   minDate,
   maxDate,
   loadUnavailableDates,
+  highlightFrom,
+  highlightLabel,
 }: {
   value: string;
   onChange: (date: string) => void;
   minDate?: string;
   maxDate?: string;
   loadUnavailableDates?: (startDate: string, endDate: string) => Promise<string[]>;
+  // Optional small tag (e.g. "-$5") under every open day on or after this
+  // ISO date — used to show which days earn the advance-booking discount.
+  highlightFrom?: string;
+  highlightLabel?: string;
 }) {
   const selected = parseISO(value || maxDate || minDate || toISO(
     new Date().getFullYear(),
@@ -161,6 +167,8 @@ export default function DatePickerCalendar({
             (min !== null && dateObj < min) || (max !== null && dateObj > max) || isUnavailable;
           const isSelected = iso === value;
           const isToday = dateObj.getTime() === today.getTime();
+          const showTag =
+            !!highlightLabel && !!highlightFrom && !isOutOfRange && iso >= highlightFrom;
 
           return (
             <button
@@ -181,7 +189,20 @@ export default function DatePickerCalendar({
                     : "text-foreground/80 hover:bg-accent-tint"
               }`}
             >
-              {d}
+              {showTag ? (
+                <span className="flex flex-col items-center leading-none">
+                  {d}
+                  <span
+                    className={`mt-0.5 text-[9px] font-semibold ${
+                      isSelected ? "text-white" : "text-accent-dark"
+                    }`}
+                  >
+                    {highlightLabel}
+                  </span>
+                </span>
+              ) : (
+                d
+              )}
             </button>
           );
         })}

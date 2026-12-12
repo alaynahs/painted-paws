@@ -14,7 +14,6 @@ import {
   dogAddOns,
   DOG_ADD_ONS_INCLUDED_WITH_SERVICE,
   DOG_SERVICE_DESCRIPTIONS,
-  DOG_SERVICE_LABELS,
   memberPackagePrices,
   PACKAGE_DESCRIPTIONS,
   PACKAGE_LABELS,
@@ -230,6 +229,11 @@ export default function BookingFlow({
   const [selectedAddOns, setSelectedAddOns] = useState<string[]>(
     initial?.addOnNames ?? [],
   );
+  // Customers book in four short steps; admin and edit screens keep the
+  // single long form (stepped === false shows every section at once).
+  const stepped = mode === "create" && !isAdmin;
+  const [step, setStep] = useState(1);
+  // "Show all add-ons" — the first few cheapest are always visible.
   const [addOnsOpen, setAddOnsOpen] = useState(false);
   const [packageTier, setPackageTier] = useState<PackageTier | "none">(
     initial?.packageTier ?? "none",
@@ -663,11 +667,228 @@ export default function BookingFlow({
 
   if (!pet) return null;
 
+  // Per-service price for this pet, shown right on each service card so
+  // parents see what they'll pay before they reach the total. Same pricing
+  // functions as the real total (deshed is shown as its own extra).
+  const dogServiceOptions: DogBookingService[] = [
+    "bath",
+    "trim",
+    "haircut",
+    ...(pet.is_puppy ? (["puppyIntro"] as const) : []),
+  ];
+  const catServiceOptions: CatServiceLevel[] = [
+    "bath",
+    "lightTrim",
+    "fleaBath",
+    "fleaBathTidy",
+  ];
+  const servicePriceFor = (s: DogBookingService | CatServiceLevel): number => {
+    if (pet.species === "dog") {
+      return calculateDogPrice(
+        {
+          weightLb: pet.weight_lb,
+          coat: pet.coat,
+          service: s as DogBookingService,
+          isPuppy: pet.is_puppy ?? false,
+          deshed: false,
+          isDoodleMix: isDoodleMixBreed(pet.breed),
+          isMinimalCoatBreed: isMinimalCoatDiscountBreed(pet.breed),
+        },
+        config,
+      ).total;
+    }
+    const cs = s as CatServiceLevel;
+    return calculateCatPrice(
+      {
+        weightLb: pet.weight_lb,
+        coat: pet.coat,
+        service: cs,
+        waterless:
+          waterless && !!pet.is_kitten && (cs === "bath" || cs === "lightTrim"),
+        deshed: false,
+        isKitten: pet.is_kitten ?? false,
+      },
+      config,
+    ).total;
+  };
+  const SHORT_DOG_SERVICE_LABELS: Record<DogBookingService, string> = {
+    bath: "Bath",
+    trim: "Tidy Up",
+    haircut: "Full Groom",
+    puppyIntro: "Puppy Intro",
+  };
+  const DOG_SERVICE_TAGLINES: Record<DogBookingService, string> = {
+    bath: "Fresh and clean",
+    trim: "Bath + trim",
+    haircut: "Bath + haircut",
+    puppyIntro: "First groom",
+  };
+
+  // Cheapest add-on available on a "just a quick visit" booking.
+  const standaloneCatalog = pet.species === "dog" ? dogAddOns(config) : catAddOns(config);
+  const standaloneFrom = Math.min(...standaloneCatalog.map((a) => a.price));
+  const VISIBLE_ADD_ONS = 6;
+  const visibleAddOns =
+    addOnsOpen || standalone
+      ? addOnCatalog
+      : addOnCatalog.filter(
+          (a, i) => i < VISIBLE_ADD_ONS || selectedAddOns.includes(a.name),
+        );
+
+  // First date that earns the advance-booking discount, found with the
+  // same function the server charges with, so the calendar tag and the
+  // real price can never disagree.
+  const advanceDiscountFrom = (() => {
+    if (!config.advanceBookingDiscount.active || mode !== "create") return undefined;
+    const d = new Date();
+    for (let i = 0; i < 120; i++) {
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      if (advanceBookingDiscountAmount(config, iso) > 0) return iso;
+      d.setDate(d.getDate() + 1);
+    }
+    return undefined;
+  })();
+
+  const money = (n: number) =>
+    `$${Number.isInteger(n) ? n : (Math.round(n * 100) / 100).toFixed(2)}`;
+
+  // Running "Your visit" summary — the lines add up to originalTotal; any
+  // promo/coupon/advance savings show as one Discounts line.
+  const summaryLines: { label: string; amount: number }[] = [];
+  if (!standalone) {
+    const serviceLabel =
+      pet.species === "dog"
+        ? SHORT_DOG_SERVICE_LABELS[dogService]
+        : CAT_SERVICE_LABELS[catService];
+    const deshedFee = deshed ? config.flatFees.deshed : 0;
+    summaryLines.push(
+      redeemCredit
+        ? { label: `${serviceLabel} (groom pack credit)`, amount: 0 }
+        : { label: serviceLabel, amount: (priceResult?.total ?? 0) - deshedFee },
+    );
+    if (deshed) summaryLines.push({ label: "De-shed treatment", amount: deshedFee });
+    if (creativeAddOnPrice > 0) {
+      summaryLines.push({ label: "Creative color", amount: creativeAddOnPrice });
+    }
+    if (packageTier !== "none") {
+      summaryLines.push({ label: `${PACKAGE_LABELS[packageTier]} package`, amount: packagePrice });
+    }
+  }
+  addOnCatalog
+    .filter((a) => selectedAddOns.includes(a.name))
+    .forEach((a) => summaryLines.push({ label: a.name, amount: addOnPrice(a.price) }));
+  if (pickupDropoff) {
+    summaryLines.push({ label: "Pickup & drop-off", amount: pickupDropoffFee });
+  }
+  const discountTotal = Math.round((originalTotal - total) * 100) / 100;
+
+  const step1Ok = !tooYoungToBook;
+  const step2Ok = !(standalone && selectedAddOns.length === 0);
+  const step3Ok =
+    hour !== null &&
+    !(pickupDropoff && !pickupAddress.trim()) &&
+    !(
+      pickupDropoff &&
+      (pickupEligibility === "ineligible" || pickupEligibility === "unknown")
+    );
+  const furthestStep = !step1Ok ? 1 : !step2Ok ? 2 : !step3Ok ? 3 : 4;
+  const show = (n: number) => !stepped || step === n;
+  function goToStep(n: number) {
+    setStep(n);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  const STEP_LABELS = ["Pet & service", "Extras", "Day & time", "Review & pay"];
+  const nextLabel =
+    step === 1
+      ? tooYoungToBook
+        ? "Too young to book yet"
+        : "Next: extras"
+      : step === 2
+        ? step2Ok
+          ? "Next: pick a day"
+          : "Pick at least one add-on"
+        : hour === null
+          ? "Pick a time to continue"
+          : pickupDropoff && !pickupAddress.trim()
+            ? "Add your pickup address to continue"
+            : !step3Ok
+              ? "Check your pickup address"
+              : "Next: review";
+  const nextDisabled =
+    (step === 1 && !step1Ok) || (step === 2 && !step2Ok) || (step === 3 && !step3Ok);
+
+  const selectableCard = (selected: boolean, row = false) =>
+    `flex ${row ? "flex-row items-center gap-3" : "flex-col justify-start"} rounded-2xl border-2 p-4 text-left transition-colors ${
+      selected
+        ? "border-accent bg-accent-tint"
+        : "border-border bg-card hover:border-accent-dark/60"
+    }`;
+
+  const allSlots = expandToHalfHourSlots(isAdmin ? [...HOURS, ...ADMIN_EXTRA_HOURS] : HOURS);
+  const slotGroups = [
+    { label: "Morning", slots: allSlots.filter((s) => s < 12) },
+    { label: isAdmin ? "Afternoon & evening" : "Afternoon", slots: allSlots.filter((s) => s >= 12) },
+  ];
+  const renderSlot = (slot: number) => {
+    const slotHour = Math.floor(slot);
+    const slotMinute = slot % 1 === 0 ? 0 : 30;
+    const isSelected = hour === slotHour && minute === slotMinute;
+    const isTaken = bookedHours.includes(slot);
+    const isDisabled =
+      !isAdmin &&
+      (isTaken || isPastOrTooSoon(date, slotHour, pickupDropoff, slotMinute));
+    return (
+      <button
+        key={slot}
+        type="button"
+        disabled={isDisabled}
+        onClick={() => {
+          setHour(slotHour);
+          setMinute(slotMinute);
+        }}
+        className={`flex min-h-12 items-center justify-center gap-1.5 rounded-2xl border-2 px-3 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:border-transparent disabled:bg-border/40 disabled:text-muted/60 disabled:line-through ${
+          isSelected
+            ? "border-accent bg-accent text-white"
+            : isAdmin && isTaken
+              ? "border-accent-dark/40 bg-accent-tint text-foreground/80 hover:border-accent-dark"
+              : "border-border bg-card text-foreground/80 hover:border-accent-dark/60"
+        }`}
+      >
+        {isSelected && <PawIcon className="h-3.5 w-3.5" />}
+        {formatHour(slotHour, slotMinute)}
+        {isAdmin && isTaken && !isSelected && (
+          <span className="text-[10px] text-accent-dark">(blocked)</span>
+        )}
+      </button>
+    );
+  };
+
+  const checkBox = (on: boolean) => (
+    <span
+      aria-hidden="true"
+      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 border-accent ${
+        on ? "bg-accent" : "bg-card"
+      }`}
+    >
+      {on && (
+        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="white" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 12l5 5 9-10" />
+        </svg>
+      )}
+    </span>
+  );
+
+  const sectionTitle = "font-serif text-xl text-foreground";
+
   return (
     <form
       action={action ?? (mode === "edit" ? updateAppointment : createAppointment)}
       onSubmit={() => setSubmitting(true)}
-      className="space-y-8"
+      className={
+        stepped
+          ? "lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-8"
+          : "space-y-8"
+      }
     >
       {hiddenFields &&
         Object.entries(hiddenFields).map(([key, value]) => (
@@ -700,23 +921,82 @@ export default function BookingFlow({
       <input type="hidden" name="adminDiscountType" value={adminDiscountType} />
       <input type="hidden" name="adminDiscountValue" value={adminDiscountValue} />
 
+      <div className="min-w-0 space-y-8">
+      {stepped && (
+        <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {STEP_LABELS.map((label, i) => {
+            const n = i + 1;
+            const isCurrent = step === n;
+            const isDone = step > n;
+            const reachable = n <= furthestStep;
+            return (
+              <li key={label}>
+                <button
+                  type="button"
+                  disabled={!reachable}
+                  onClick={() => goToStep(n)}
+                  aria-current={isCurrent ? "step" : undefined}
+                  className={`flex min-h-12 w-full items-center gap-2.5 rounded-2xl border-2 px-3 py-2 text-left text-sm font-medium transition-colors disabled:cursor-not-allowed ${
+                    isCurrent
+                      ? "border-accent bg-accent-tint text-foreground"
+                      : reachable
+                        ? "border-border bg-card text-foreground hover:border-accent-dark/60"
+                        : "border-border bg-card text-muted"
+                  }`}
+                >
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                      isCurrent || isDone ? "bg-accent text-white" : "bg-border/60 text-muted"
+                    }`}
+                  >
+                    {isDone ? (
+                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M5 12l5 5 9-10" />
+                      </svg>
+                    ) : (
+                      n
+                    )}
+                  </span>
+                  {label}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {/* ───────── Step 1: pet & service ───────── */}
+      <div className={show(1) ? "space-y-8" : "hidden"}>
+      {mode === "create" && pets.length > 1 && (
+        <div>
+          <h2 className={sectionTitle}>Who&apos;s coming in?</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {pets.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPetId(p.id)}
+                className={selectableCard(p.id === pet.id, true)}
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-pastel-pink font-serif text-lg text-foreground">
+                  {p.name.charAt(0).toUpperCase()}
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-medium text-foreground">{p.name}</span>
+                  <span className="block truncate text-xs text-muted">
+                    {p.breed} · {p.weight_lb} lb · {p.coat} coat
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <p className="rounded-xl border border-border bg-accent-tint px-4 py-2.5 text-xs text-foreground/90">
         Bringing more than one pet? Please contact us directly so we can
         coordinate your visit.
       </p>
-
-      {mode === "create" && pets.length > 1 && (
-        <div>
-          <label className="text-sm font-medium text-foreground">Pet</label>
-          <div className="mt-2">
-            <PillGroup
-              options={pets.map((p) => ({ value: p.id, label: p.name }))}
-              value={pet.id}
-              onChange={setPetId}
-            />
-          </div>
-        </div>
-      )}
 
       {missingVaccine && (
         <div className="rounded-2xl border border-accent-dark/40 bg-accent-tint px-4 py-3 text-sm">
@@ -732,58 +1012,82 @@ export default function BookingFlow({
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={toggleStandalone}
-        className={`w-full rounded-2xl border p-4 text-left transition-colors ${
-          standalone
-            ? "border-accent bg-accent-tint"
-            : "border-border bg-card hover:border-accent-dark"
-        }`}
-      >
-        <p className="font-serif text-base text-foreground">Standalone</p>
-        <p className="mt-1 text-xs text-muted">
-          A quick visit for just a nail trim, ear cleaning, or similar. No
-          bath or haircut needed. Disables the bath/trim/haircut and
-          packages below.
-        </p>
-      </button>
-
       <div>
-        <label className="text-sm font-medium text-foreground">Service</label>
-        <div className="mt-2">
-          {pet.species === "dog" ? (
-            <PillGroup
-              options={(
-                [
-                  "bath",
-                  "trim",
-                  "haircut",
-                  ...(pet.is_puppy ? (["puppyIntro"] as const) : []),
-                ] as DogBookingService[]
-              ).map((s) => ({ value: s, label: DOG_SERVICE_LABELS[s] }))}
-              value={dogService}
-              onChange={setDogService}
-              disabled={standalone}
-            />
-          ) : (
-            <PillGroup
-              options={(
-                ["bath", "lightTrim", "fleaBath", "fleaBathTidy"] as CatServiceLevel[]
-              ).map((s) => ({ value: s, label: CAT_SERVICE_LABELS[s] }))}
-              value={catService}
-              onChange={setCatService}
-              disabled={standalone}
-            />
-          )}
-        </div>
-        <p className="mt-2 text-xs text-muted">
-          {standalone
-            ? "Not used for a standalone visit."
-            : pet.species === "dog"
-              ? DOG_SERVICE_DESCRIPTIONS[dogService]
-              : CAT_SERVICE_DESCRIPTIONS[catService]}
+        <h2 className={sectionTitle}>What does {pet.name} need?</h2>
+        <p className="mt-1 text-xs text-muted">
+          Prices are for {pet.name}&apos;s size and coat. All services include
+          a shampoo specific to your pet&apos;s needs.
         </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {(pet.species === "dog" ? dogServiceOptions : catServiceOptions).map((s) => {
+            const isSelected =
+              !standalone && (pet.species === "dog" ? dogService === s : catService === s);
+            const price = servicePriceFor(s);
+            const shown = promoAdjust(price);
+            return (
+              <button
+                key={s}
+                type="button"
+                onClick={() => {
+                  setStandalone(false);
+                  if (pet.species === "dog") setDogService(s as DogBookingService);
+                  else setCatService(s as CatServiceLevel);
+                }}
+                className={selectableCard(isSelected)}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="font-serif text-lg text-foreground">
+                    {pet.species === "dog"
+                      ? SHORT_DOG_SERVICE_LABELS[s as DogBookingService]
+                      : CAT_SERVICE_LABELS[s as CatServiceLevel]}
+                  </p>
+                  <span className="shrink-0 text-base font-semibold text-accent-dark">
+                    {shown !== price && (
+                      <span className="mr-1 text-xs font-normal text-muted line-through">
+                        {money(price)}
+                      </span>
+                    )}
+                    {money(shown)}
+                  </span>
+                </div>
+                {pet.species === "dog" && (
+                  <p className="mt-0.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
+                    {DOG_SERVICE_TAGLINES[s as DogBookingService]}
+                  </p>
+                )}
+                <p className="mt-1.5 text-xs text-foreground/80">
+                  {pet.species === "dog"
+                    ? DOG_SERVICE_DESCRIPTIONS[s as DogBookingService]
+                    : CAT_SERVICE_DESCRIPTIONS[s as CatServiceLevel]}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (!standalone) toggleStandalone();
+          }}
+          className={`mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-dashed p-4 text-left transition-colors ${
+            standalone
+              ? "border-accent bg-accent-tint"
+              : "border-border hover:border-accent-dark/60"
+          }`}
+        >
+          <span>
+            <span className="block font-medium text-foreground">Just a quick visit</span>
+            <span className="mt-0.5 block text-xs text-muted">
+              Only a nail trim, ear cleaning, or similar. No bath or haircut.
+              You&apos;ll pick what you need in the next step.
+            </span>
+          </span>
+          <span className="shrink-0 text-sm font-semibold text-accent-dark">
+            from {money(standaloneFrom)}
+          </span>
+        </button>
+
         {!standalone &&
           pet.species === "cat" &&
           pet.is_kitten &&
@@ -815,136 +1119,30 @@ export default function BookingFlow({
           </label>
         )}
       </div>
-
-      <div>
-        <button
-          type="button"
-          onClick={() => setAddOnsOpen((v) => !v)}
-          className="flex w-full items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-left"
-        >
-          <span className="text-sm font-medium text-foreground">
-            Add-Ons{" "}
-            <span className="font-normal text-muted">
-              (optional
-              {selectedAddOns.length > 0
-                ? ` · ${selectedAddOns.length} selected`
-                : ""}
-              )
-            </span>
-          </span>
-          <span
-            className={`text-muted transition-transform ${addOnsOpen ? "rotate-180" : ""}`}
-          >
-            ⌄
-          </span>
-        </button>
-        {!addOnsOpen && (
-          <p className="mt-1.5 px-1 text-xs text-muted">
-            {pet.species === "dog"
-              ? standalone
-                ? "Nail trim, ear cleaning, anal glands, and more."
-                : "Nail grinding, teeth brushing, de-matting, and more."
-              : standalone
-                ? "Nail trim, ear cleaning, sanitary trim, and more."
-                : "De-matting, extra brushing, nail caps, and more."}
-          </p>
-        )}
-        {hasMembership && (
-          <p className="mt-1.5 px-1 text-xs font-medium text-accent-dark">
-            Member pricing applied.
-          </p>
-        )}
-        {addOnsOpen && (
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            {addOnCatalog.map((addOn) => (
-              <label
-                key={addOn.name}
-                className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3.5 py-2.5 text-sm text-foreground/90"
-              >
-                <span className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={selectedAddOns.includes(addOn.name)}
-                    onChange={() => toggleAddOn(addOn.name)}
-                    className="h-4 w-4 rounded border-border accent-accent"
-                  />
-                  {addOn.name}
-                </span>
-                <span className="shrink-0 text-xs">
-                  {finalAddOnPrice(addOn.price) !== addOn.price ? (
-                    <>
-                      <span className="text-muted line-through">
-                        ${addOn.price}
-                      </span>{" "}
-                      <span className="font-medium text-accent-dark">
-                        ${finalAddOnPrice(addOn.price)}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-muted">${addOn.price}</span>
-                  )}
-                </span>
-              </label>
-            ))}
-          </div>
-        )}
       </div>
 
+      {/* ───────── Step 2: extras ───────── */}
+      <div className={show(2) ? "space-y-8" : "hidden"}>
       {!standalone && (
       <div>
-        <label className="text-sm font-medium text-foreground">
-          De-Shed &amp; Packages{" "}
-          <span className="font-normal text-muted">(optional)</span>
-        </label>
+        <h2 className={sectionTitle}>
+          Add a little extra pampering?{" "}
+          <span className="font-sans text-sm font-normal text-muted">(optional)</span>
+        </h2>
         <p className="mt-1 text-xs text-muted">
-          All services include a shampoo specific to your pet&apos;s needs.
+          Packages bundle our favorite extras for less.
         </p>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => setDeshed((v) => !v)}
-            className={`rounded-2xl border p-4 text-left transition-colors ${
-              deshed
-                ? "border-accent bg-accent-tint"
-                : "border-border bg-card hover:border-accent-dark"
-            }`}
-          >
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="font-serif text-base text-foreground">
-                De-Shed Treatment
-              </p>
-              <span className="shrink-0 text-sm font-medium text-accent-dark">
-                {promoAdjust(config.flatFees.deshed) !== config.flatFees.deshed ? (
-                  <>
-                    <span className="text-muted line-through">
-                      ${config.flatFees.deshed}
-                    </span>{" "}
-                    ${promoAdjust(config.flatFees.deshed)}
-                  </>
-                ) : (
-                  `$${config.flatFees.deshed}`
-                )}
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-muted">
-              15 extra minutes of brushing, plus a de-shedding shampoo and
-              conditioner treatment.
-            </p>
-          </button>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => setPackageTier("none")}
-            className={`rounded-2xl border p-4 text-left transition-colors ${
-              packageTier === "none"
-                ? "border-accent bg-accent-tint"
-                : "border-border bg-card hover:border-accent-dark"
-            }`}
+            className={selectableCard(packageTier === "none")}
           >
             <p className="font-serif text-base text-foreground">
               No Package
             </p>
             <p className="mt-1 text-xs text-muted">
-              Skip the bundle. Just the service and any add-ons above.
+              Skip the bundle. Just the service and any add-ons below.
             </p>
           </button>
           {(["freshStart", "pampered", "vip"] as PackageTier[]).map((t) => (
@@ -952,11 +1150,7 @@ export default function BookingFlow({
               key={t}
               type="button"
               onClick={() => setPackageTier(t)}
-              className={`rounded-2xl border p-4 text-left transition-colors ${
-                packageTier === t
-                  ? "border-accent bg-accent-tint"
-                  : "border-border bg-card hover:border-accent-dark"
-              }`}
+              className={selectableCard(packageTier === t)}
             >
               <div className="flex items-baseline justify-between gap-2">
                 <p className="font-serif text-base text-foreground">
@@ -981,12 +1175,108 @@ export default function BookingFlow({
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          onClick={() => setDeshed((v) => !v)}
+          aria-pressed={deshed}
+          className={`mt-3 w-full ${selectableCard(deshed, true)}`}
+        >
+          {checkBox(deshed)}
+          <span className="flex-1">
+            <span className="block font-medium text-foreground">De-Shed Treatment</span>
+            <span className="mt-0.5 block text-xs text-muted">
+              15 extra minutes of brushing, plus a de-shedding shampoo and
+              conditioner treatment.
+            </span>
+          </span>
+          <span className="shrink-0 text-sm font-medium text-accent-dark">
+            {promoAdjust(config.flatFees.deshed) !== config.flatFees.deshed ? (
+              <>
+                <span className="text-muted line-through">
+                  ${config.flatFees.deshed}
+                </span>{" "}
+                ${promoAdjust(config.flatFees.deshed)}
+              </>
+            ) : (
+              `$${config.flatFees.deshed}`
+            )}
+          </span>
+        </button>
       </div>
       )}
 
       <div>
-        <label className="text-sm font-medium text-foreground">Date</label>
-        <div className="mt-2">
+        <h2 className={sectionTitle}>
+          {standalone ? "What should we do?" : "Single add-ons"}{" "}
+          {!standalone && (
+            <span className="font-sans text-sm font-normal text-muted">(optional)</span>
+          )}
+        </h2>
+        <p className="mt-1 text-xs text-muted">
+          {standalone
+            ? "Pick at least one."
+            : pet.species === "dog"
+              ? "Nail trim, ear cleaning, anal glands, paw pads and sanitary trim are already included with every service."
+              : "Nail trim, ear cleaning, paw pads and sanitary trim are already included with every service."}
+        </p>
+        {hasMembership && (
+          <p className="mt-1.5 text-xs font-medium text-accent-dark">
+            Member pricing applied.
+          </p>
+        )}
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {visibleAddOns.map((addOn) => (
+            <label
+              key={addOn.name}
+              className={`flex min-h-12 cursor-pointer items-center justify-between gap-2 rounded-xl border-2 px-3.5 py-2.5 text-sm text-foreground/90 transition-colors ${
+                selectedAddOns.includes(addOn.name)
+                  ? "border-accent bg-accent-tint"
+                  : "border-border bg-card hover:border-accent-dark/60"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={selectedAddOns.includes(addOn.name)}
+                  onChange={() => toggleAddOn(addOn.name)}
+                  className="h-4 w-4 rounded border-border accent-accent"
+                />
+                {addOn.name}
+              </span>
+              <span className="shrink-0 text-xs">
+                {finalAddOnPrice(addOn.price) !== addOn.price ? (
+                  <>
+                    <span className="text-muted line-through">
+                      ${addOn.price}
+                    </span>{" "}
+                    <span className="font-medium text-accent-dark">
+                      ${finalAddOnPrice(addOn.price)}
+                    </span>
+                  </>
+                ) : (
+                  <span className="font-medium text-accent-dark">${addOn.price}</span>
+                )}
+              </span>
+            </label>
+          ))}
+        </div>
+        {visibleAddOns.length < addOnCatalog.length && (
+          <button
+            type="button"
+            onClick={() => setAddOnsOpen(true)}
+            className="mt-3 min-h-11 rounded-full border-2 border-border bg-card px-5 text-sm font-medium text-accent-dark transition-colors hover:border-accent-dark/60"
+          >
+            Show all {addOnCatalog.length} add-ons
+          </button>
+        )}
+      </div>
+      </div>
+
+      {/* ───────── Step 3: day & time ───────── */}
+      <div className={show(3) ? "space-y-8" : "hidden"}>
+      <div>
+        <h2 className={sectionTitle}>Pick a day</h2>
+        <div className="mt-3">
           <DatePickerCalendar
             value={date}
             onChange={setDate}
@@ -994,23 +1284,30 @@ export default function BookingFlow({
             loadUnavailableDates={(start, end) =>
               getUnavailableDates(start, end, isAdmin)
             }
+            highlightFrom={advanceDiscountFrom}
+            highlightLabel={
+              advanceDiscountFrom ? `−$${config.advanceBookingDiscount.amount}` : undefined
+            }
           />
         </div>
         {config.advanceBookingDiscount.active && (
           <p className="mt-2 text-xs text-muted">
             {advanceDiscountAmount > 0
-              ? `📅 $${advanceDiscountAmount} off applied for booking ${config.advanceBookingDiscount.minLeadWeeks}+ weeks ahead.`
+              ? `$${advanceDiscountAmount} off applied for booking ${config.advanceBookingDiscount.minLeadWeeks}+ weeks ahead.`
               : mode === "create"
-                ? `📅 Book at least ${config.advanceBookingDiscount.minLeadWeeks} weeks ahead to save $${config.advanceBookingDiscount.amount}.`
+                ? `Book at least ${config.advanceBookingDiscount.minLeadWeeks} weeks ahead to save $${config.advanceBookingDiscount.amount}. Those days are marked.`
                 : null}
           </p>
         )}
       </div>
 
       <div>
-        <label className="text-sm font-medium text-foreground">
-          Time {loadingHours && <span className="text-muted">(checking availability…)</span>}
-        </label>
+        <h2 className={sectionTitle}>
+          Pick a time{" "}
+          {loadingHours && (
+            <span className="font-sans text-sm font-normal text-muted">(checking availability…)</span>
+          )}
+        </h2>
         {!loadingHours && dayBlocked && (
           <p className="mt-2 rounded-lg bg-accent-tint px-3 py-2 text-xs text-foreground">
             We&apos;re closed on this date. Please pick another day.
@@ -1023,49 +1320,14 @@ export default function BookingFlow({
               : "This day is fully booked. Please pick another day."}
           </p>
         )}
-        <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4">
-          {expandToHalfHourSlots(isAdmin ? [...HOURS, ...ADMIN_EXTRA_HOURS] : HOURS).map(
-            (slot) => {
-              const slotHour = Math.floor(slot);
-              const slotMinute = slot % 1 === 0 ? 0 : 30;
-              const isSelected = hour === slotHour && minute === slotMinute;
-              const isTaken = bookedHours.includes(slot);
-              // Admin can intentionally double-book a slot (e.g. two dogs
-              // from the same household both at 5pm) — everyone else is
-              // still blocked from an already-taken/too-close or
-              // too-soon/past slot.
-              const isDisabled =
-                !isAdmin &&
-                (isTaken || isPastOrTooSoon(date, slotHour, pickupDropoff, slotMinute));
-              return (
-                <button
-                  key={slot}
-                  type="button"
-                  disabled={isDisabled}
-                  onClick={() => {
-                    setHour(slotHour);
-                    setMinute(slotMinute);
-                  }}
-                  className={`flex items-center justify-center gap-1.5 rounded-2xl border px-3 py-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                    isSelected
-                      ? "border-accent bg-accent text-white"
-                      : isAdmin && isTaken
-                        ? "border-accent-dark/40 bg-accent-tint text-foreground/80 hover:border-accent-dark"
-                        : "border-border bg-card text-foreground/80 hover:border-accent-dark"
-                  }`}
-                >
-                  {isSelected && <PawIcon className="h-3.5 w-3.5" />}
-                  {formatHour(slotHour, slotMinute)}
-                  {isAdmin && isTaken && !isSelected && (
-                    <span className="text-[10px] text-accent-dark">
-                      (blocked)
-                    </span>
-                  )}
-                </button>
-              );
-            },
-          )}
-        </div>
+        {slotGroups.map((group) => (
+          <div key={group.label} className="mt-3">
+            <p className="mb-2 text-xs font-semibold text-muted">{group.label}</p>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {group.slots.map(renderSlot)}
+            </div>
+          </div>
+        ))}
         {isAdmin && (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-accent-dark/40 bg-card px-3.5 py-2.5">
             <label
@@ -1101,40 +1363,33 @@ export default function BookingFlow({
         <p className="mt-2 text-xs text-muted">
           {isAdmin
             ? "Customers book 8 AM – 4 PM; 5 PM, 6 PM, and any custom time above are for admin bookings only. Slots marked (booked) already have another appointment — you can still pick one to intentionally double-book (e.g. two dogs from the same household at once)."
-            : "Appointments run 8 AM – 4 PM, one pet at a time."}
+            : "Crossed-out times are already booked. Appointments run 8 AM – 4 PM, one pet at a time."}
           {pickupDropoff &&
             ` Pickup & drop-off requires booking at least ${PICKUP_MIN_LEAD_HOURS} hour${PICKUP_MIN_LEAD_HOURS === 1 ? "" : "s"} ahead.`}
         </p>
       </div>
 
       <div>
-        <label className="text-sm font-medium text-foreground">
-          Pickup &amp; Drop-Off{" "}
-          <span className="font-normal text-muted">
-            (optional · 15 minute radius only)
-          </span>
-        </label>
         <button
           type="button"
           onClick={() => setPickupDropoff((v) => !v)}
-          className={`mt-2 w-full rounded-2xl border p-4 text-left transition-colors ${
-            pickupDropoff
-              ? "border-accent bg-accent-tint"
-              : "border-border bg-card hover:border-accent-dark"
-          }`}
+          aria-pressed={pickupDropoff}
+          className={`w-full ${selectableCard(pickupDropoff, true)}`}
         >
-          <div className="flex items-baseline justify-between gap-2">
-            <p className="font-serif text-base text-foreground">
-              We come to you
-            </p>
-            <span className="shrink-0 text-sm font-medium text-accent-dark">
-              ${config.flatFees.pickupDropoff}
+          {checkBox(pickupDropoff)}
+          <span className="flex-1">
+            <span className="block font-medium text-foreground">
+              We come to you: pickup &amp; drop-off{" "}
+              <span className="font-normal text-muted">(optional)</span>
             </span>
-          </div>
-          <p className="mt-1 text-xs text-muted">
-            Flat fee, covers up to 2 animals per trip. We&apos;ll text you
-            when we&apos;re on the way.
-          </p>
+            <span className="mt-0.5 block text-xs text-muted">
+              15 minute radius only. Flat fee, covers up to 2 animals per
+              trip. We&apos;ll text you when we&apos;re on the way.
+            </span>
+          </span>
+          <span className="shrink-0 text-sm font-medium text-accent-dark">
+            ${config.flatFees.pickupDropoff}
+          </span>
         </button>
         {pickupDropoff && (
           <>
@@ -1180,6 +1435,13 @@ export default function BookingFlow({
           </>
         )}
       </div>
+      </div>
+
+      {/* ───────── Step 4: review & pay ───────── */}
+      <div className={show(4) ? "space-y-8" : "hidden"}>
+      {stepped && (
+        <h2 className={sectionTitle}>Almost done</h2>
+      )}
 
       {isAdmin && (
         <div>
@@ -1349,21 +1611,21 @@ export default function BookingFlow({
           <span className="flex items-baseline gap-2">
             {(effectiveDiscountPercent != null || flatDiscountAmount > 0) &&
               originalTotal !== total && (
-                <span className="text-muted line-through">${originalTotal}</span>
+                <span className="text-muted line-through">{money(originalTotal)}</span>
               )}
-            <span>${total}</span>
+            <span>{money(total)}</span>
           </span>
         </div>
         <div className="mt-1 flex items-baseline justify-between text-sm text-foreground/80">
           <span>Sales tax ({SALES_TAX_PERCENT}%)</span>
-          <span>${salesTax}</span>
+          <span>{money(salesTax)}</span>
         </div>
         <div className="mt-2 flex items-baseline justify-between border-t border-border/60 pt-2">
           <span className="font-serif text-lg text-foreground">
             Estimated total
           </span>
           <span className="font-serif text-3xl text-accent-dark">
-            ${grandTotal}
+            {money(grandTotal)}
           </span>
         </div>
         {promoActive && promoDiscountPercent! > 0 && (
@@ -1402,9 +1664,19 @@ export default function BookingFlow({
           )}
       </div>
 
+      {!isAdmin && (
+        <p className="rounded-xl bg-accent-tint px-4 py-3 text-xs text-foreground">
+          🐾 <strong>Good to know:</strong> extra fees may apply depending on
+          your pet&apos;s coat condition (like matting) and behavior during the
+          groom. If needed, these will be added after you pay and will need to
+          be paid as well.
+        </p>
+      )}
+
       <button
         type="submit"
         disabled={
+          (stepped && step !== 4) ||
           hour === null ||
           submitting ||
           !waiverValid ||
@@ -1433,6 +1705,87 @@ export default function BookingFlow({
                       ? "Confirm Booking"
                       : "Continue to Payment"}
       </button>
+
+      </div>
+
+      {stepped && (
+        <div className="flex flex-wrap items-center gap-3">
+          {step > 1 && (
+            <button
+              type="button"
+              onClick={() => goToStep(step - 1)}
+              className="min-h-12 rounded-full border-2 border-border bg-card px-6 text-sm font-medium text-foreground transition-colors hover:border-accent-dark/60"
+            >
+              Back
+            </button>
+          )}
+          <span className="flex-1 text-right text-sm text-muted">
+            {step < 4 && (
+              <span className="lg:hidden">
+                Estimated total{" "}
+                <span className="font-serif text-lg text-accent-dark">{money(grandTotal)}</span>
+              </span>
+            )}
+          </span>
+          {step < 4 && (
+            <button
+              type="button"
+              disabled={nextDisabled}
+              onClick={() => goToStep(step + 1)}
+              className="min-h-12 w-full rounded-full bg-accent px-7 text-sm font-medium text-white transition-colors hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            >
+              {nextLabel}
+            </button>
+          )}
+        </div>
+      )}
+      </div>
+
+      {stepped && (
+        <aside className="hidden rounded-3xl border border-border bg-card p-6 lg:sticky lg:top-6 lg:block">
+          <p className="font-serif text-lg text-foreground">{pet.name}&apos;s visit</p>
+          <p className="mt-1 text-sm text-foreground/80">
+            {hour !== null
+              ? `${new Date(`${date}T12:00:00`).toLocaleDateString("en-US", {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                })} at ${formatHour(hour, minute)}`
+              : "Day and time not picked yet"}
+          </p>
+          <div className="mt-4 space-y-2 border-t border-border pt-3 text-sm">
+            {standalone && summaryLines.length === 0 && (
+              <p className="text-muted">Quick visit: pick an add-on.</p>
+            )}
+            {summaryLines.map((l, i) => (
+              <div key={i} className="flex justify-between gap-3 text-foreground/90">
+                <span>{l.label}</span>
+                <span className="shrink-0">{money(l.amount)}</span>
+              </div>
+            ))}
+            {discountTotal > 0 && (
+              <div className="flex justify-between gap-3 font-medium text-accent-dark">
+                <span>Discounts</span>
+                <span className="shrink-0">−{money(discountTotal)}</span>
+              </div>
+            )}
+          </div>
+          <div className="mt-3 space-y-1 border-t border-border pt-3 text-sm text-foreground/80">
+            <div className="flex justify-between">
+              <span>Subtotal</span>
+              <span>{money(total)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Sales tax ({SALES_TAX_PERCENT}%)</span>
+              <span>{money(salesTax)}</span>
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline justify-between border-t border-border pt-3">
+            <span className="font-serif text-base text-foreground">Estimated total</span>
+            <span className="font-serif text-2xl text-accent-dark">{money(grandTotal)}</span>
+          </div>
+        </aside>
+      )}
 
       {showTooYoungModal && (
         <div

@@ -221,6 +221,18 @@ export default function WaiverSection({
           </p>
           <p>
             <strong className="text-foreground/90">
+              Additional Fees &amp; Payment.
+            </strong>{" "}
+            The price shown at booking is an estimate. Extra fees may be
+            charged depending on your pet&apos;s coat condition (such as
+            matting or pelting) and behavior during grooming (such as biting,
+            aggression, or needing extra handling time). These fees may be
+            added after your initial payment, and you agree to pay them in
+            full. Unpaid fees will result in being banned from booking future
+            appointments with Painted Paws.
+          </p>
+          <p>
+            <strong className="text-foreground/90">
               Assumption of Risk.
             </strong>{" "}
             Grooming carries inherent risks, including but not limited to
