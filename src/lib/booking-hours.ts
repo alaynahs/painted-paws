@@ -67,7 +67,7 @@ export function openSlotsForDate(schedule: WeeklySchedule, date: string): number
 
 // Painted Paws' spacing rule: every appointment gets a minimum amount of
 // breathing room around it so back-to-back grooms don't run into each
-// other. Bigger dogs and pickup & drop-off trips both eat more of the day
+// other. Bigger dogs (over 50 lb) and pickup & drop-off trips both eat more of the day
 // in practice, so they earn a wider berth. When checking two appointments
 // against each other, use the larger of the two required gaps.
 export function minGapHoursFor(
@@ -75,7 +75,7 @@ export function minGapHoursFor(
   pickupDropoff: boolean,
 ): number {
   if (pickupDropoff) return 3;
-  if (weightLb != null && weightLb > 20) return 2.5;
+  if (weightLb != null && weightLb > 50) return 2.5;
   return 2;
 }
 
