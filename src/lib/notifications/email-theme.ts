@@ -67,7 +67,7 @@ export function renderEmailHtml(subject: string, body: string): string {
         </div>
       </div>
       <p style="text-align:center;margin:22px 0 0;font-size:12px;color:#6b6357;font-family:Arial,sans-serif;">
-        Painted Paws · Boutique in-home dog grooming · Austin, TX<br/>
+        Painted Paws · Boutique in-home grooming for dogs and cats · Pflugerville, TX<br/>
         <a href="mailto:${BUSINESS_EMAIL}" style="color:#3a6d8a;">${BUSINESS_EMAIL}</a>
       </p>
       <div style="text-align:center;margin-top:10px;font-size:16px;letter-spacing:6px;">🐾&nbsp;&nbsp;💛&nbsp;&nbsp;🐾</div>

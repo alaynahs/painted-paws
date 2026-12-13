@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/supabase/admin";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 
 export type PhotoLocation = "portfolio" | "hero";
 
@@ -41,10 +42,11 @@ export async function uploadSitePhoto(formData: FormData) {
     redirect(`/admin/photos?error=${encodeURIComponent("Add a caption before uploading.")}`);
   }
 
-  const storagePath = `${location}/${randomUUID()}-${sanitizeFileName(file.name)}`;
+  const photo = await shrinkPhoto(file);
+  const storagePath = `${location}/${randomUUID()}-${sanitizeFileName(photo.fileName)}`;
   const { error: uploadError } = await supabase.storage
     .from("site-photos")
-    .upload(storagePath, file, { contentType: file.type });
+    .upload(storagePath, photo.body, { contentType: photo.contentType });
 
   if (uploadError) {
     redirect(`/admin/photos?error=${encodeURIComponent(uploadError.message)}`);
@@ -89,10 +91,11 @@ export async function updateSitePhoto(photoId: string, formData: FormData) {
       .single();
 
     if (existing) {
-      const newPath = `${existing.location}/${randomUUID()}-${sanitizeFileName(file.name)}`;
+      const photo = await shrinkPhoto(file);
+      const newPath = `${existing.location}/${randomUUID()}-${sanitizeFileName(photo.fileName)}`;
       const { error: uploadError } = await supabase.storage
         .from("site-photos")
-        .upload(newPath, file, { contentType: file.type });
+        .upload(newPath, photo.body, { contentType: photo.contentType });
 
       if (!uploadError) {
         update.storage_path = newPath;

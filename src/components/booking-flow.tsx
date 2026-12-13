@@ -82,10 +82,12 @@ export interface BookingInitialValues {
   creativeTier: CreativeTier | "none";
   addOnNames?: string[];
   packageTier?: PackageTier | "none";
-  date: string;
-  hour: number;
+  // Optional so "Book again" can pre-pick the service but leave the day
+  // and time for the customer to choose.
+  date?: string;
+  hour?: number;
   minute?: number;
-  paymentMethod: "online" | "in_person";
+  paymentMethod?: "online" | "in_person";
   customerNote?: string;
   standalone?: boolean;
   pickupDropoff?: boolean;

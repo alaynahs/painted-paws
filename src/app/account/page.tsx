@@ -91,6 +91,22 @@ export default async function AccountPage({
       return a.appointment_date < todayStr;
     });
 
+  // "Book again": each saved pet's most recent finished visit, unless that
+  // pet already has something coming up.
+  const upcomingPetIds = new Set(upcomingAppointments.map((a) => a.pet_id));
+  const bookAgain = (pets ?? [])
+    .filter((p) => p.is_active !== false && !p.do_not_book && !upcomingPetIds.has(p.id))
+    .map((p) => ({
+      pet: p,
+      last: (appointments ?? []).find(
+        (a) =>
+          a.pet_id === p.id &&
+          a.status !== "cancelled" &&
+          a.appointment_date < todayStr,
+      ),
+    }))
+    .filter((x) => !!x.last);
+
   const { data: memberships } = await supabase
     .from("memberships")
     .select("*, pets(name)")
@@ -168,6 +184,39 @@ export default async function AccountPage({
         appointments={unpaidOnlineAppointments}
         payAction={payAllUnpaidAppointmentsNow}
       />
+
+      {bookAgain.length > 0 && (
+        <section className="mt-10 rounded-2xl border border-accent/40 bg-accent-tint p-6">
+          <h2 className="font-serif text-lg text-foreground">
+            Ready for the next groom?
+          </h2>
+          <div className="mt-3 space-y-3">
+            {bookAgain.map(({ pet, last }) => (
+              <div
+                key={pet.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4"
+              >
+                <div>
+                  <p className="font-serif text-base text-foreground">
+                    {pet.name}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Last time: {formatServiceLabel(last!.service)}
+                    {last!.add_ons?.length ? " + extras" : ""} ·{" "}
+                    {formatDate(last!.appointment_date)}
+                  </p>
+                </div>
+                <Link
+                  href={`/book?again=${last!.id}`}
+                  className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-accent-dark"
+                >
+                  Book again
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="mt-10 rounded-2xl border border-border bg-card p-6">
         <div className="flex items-center justify-between">

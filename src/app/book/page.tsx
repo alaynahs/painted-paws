@@ -4,6 +4,8 @@ import BookingFlow from "@/components/booking-flow";
 import MetaInitiateCheckoutEvent from "@/components/meta-initiate-checkout-event";
 import { isBlockedFromOnlineBooking } from "@/app/book/actions";
 import { getPricingConfig } from "@/lib/pricing/config";
+import { choicesFromAppointment } from "@/lib/book-again";
+import { formatServiceLabel } from "@/lib/pricing/pricing";
 import {
   BUSINESS_EMAIL,
   BUSINESS_PHONE_DISPLAY,
@@ -13,9 +15,9 @@ import {
 export default async function BookPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; pet?: string }>;
+  searchParams: Promise<{ error?: string; pet?: string; again?: string }>;
 }) {
-  const { error, pet: preselectedPetId } = await searchParams;
+  const { error, pet: preselectedPetId, again: againId } = await searchParams;
   const supabase = await createClient();
   const {
     data: { user },
@@ -85,6 +87,26 @@ export default async function BookPage({
 
   const config = await getPricingConfig();
 
+  // "Book again": start from one of this customer's own past visits, with
+  // the same pet, service and extras picked. Day and time stay open.
+  let againPetId: string | undefined;
+  let againInitial: ReturnType<typeof choicesFromAppointment> | undefined;
+  let againLabel = "";
+  if (againId && pets) {
+    const { data: past } = await supabase
+      .from("appointments")
+      .select("id, pet_id, service, add_ons")
+      .eq("id", againId)
+      .eq("customer_id", user.id)
+      .maybeSingle();
+    const againPet = past ? pets.find((p) => p.id === past.pet_id) : undefined;
+    if (past && againPet) {
+      againPetId = againPet.id;
+      againInitial = choicesFromAppointment(past, againPet.species);
+      againLabel = `${againPet.name}'s last visit: ${formatServiceLabel(past.service)}${past.add_ons?.length ? ", extras included" : ""}`;
+    }
+  }
+
   if (!pets || pets.length === 0) {
     return (
       <div className="mx-auto max-w-md px-6 py-20 text-center">
@@ -135,12 +157,20 @@ export default async function BookPage({
         </p>
       )}
 
+      {againInitial && (
+        <p className="mt-6 rounded-xl border border-accent/40 bg-accent-tint px-4 py-3 text-sm text-foreground">
+          We picked the same as {againLabel}. Just choose a day and time,
+          or change anything you like.
+        </p>
+      )}
+
       <div className="mt-8">
         <BookingFlow
           pets={pets}
           config={config}
           customerId={user.id}
-          initialPetId={preselectedPetId}
+          initialPetId={againPetId ?? preselectedPetId}
+          initial={againInitial}
         />
       </div>
     </div>

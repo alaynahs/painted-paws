@@ -24,9 +24,9 @@ export default function SiteFooter() {
               </p>
             </div>
             <p className="mt-2 text-sm text-muted">
-              Boutique in-home dog grooming.
+              Boutique in-home grooming for dogs and cats.
               <br />
-              Austin, TX
+              Pflugerville, TX
             </p>
           </div>
 

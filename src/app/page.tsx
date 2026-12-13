@@ -150,7 +150,7 @@ export default async function Home() {
       <TrackHomeLanding />
 
       {/* Hero */}
-      <section className="mx-auto max-w-6xl px-6 pt-12 pb-14 sm:pt-20 sm:pb-20">
+      <section className="mx-auto max-w-6xl px-6 pt-5 pb-14 sm:pt-20 sm:pb-20">
         <div className="grid items-center gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-12">
           <div className="max-w-2xl">
             <Eyebrow>
@@ -161,7 +161,7 @@ export default async function Home() {
               One-on-one{" "}
               <span className="italic text-accent-dark">pet grooming.</span>
             </h1>
-            <p className="mt-5 max-w-lg text-lg leading-relaxed text-muted">
+            <p className="mt-4 max-w-lg text-base leading-relaxed text-muted sm:mt-5 sm:text-lg">
               A private, in-home grooming studio for pets who deserve
               unhurried, one-on-one attention. From classic baths to
               breed-standard haircuts, in a space built for calm, not chaos.
