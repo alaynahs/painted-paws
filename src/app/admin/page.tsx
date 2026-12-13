@@ -1,6 +1,14 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/supabase/admin";
 import AppointmentListCard from "@/components/appointment-list-card";
+import MissingHaircutNotes, {
+  type MissingNoteItem,
+} from "@/components/missing-haircut-notes";
+import {
+  recipeChips,
+  sameAsLastTimeNote,
+  visitDayStartUTC,
+} from "@/lib/checkout-notes";
 
 function parseISO(s: string) {
   const [y, m, d] = s.split("-").map(Number);
@@ -37,6 +45,70 @@ function formatDayHeader(dateStr: string) {
   });
 }
 
+type AdminSupabase = Awaited<ReturnType<typeof requireAdmin>>["supabase"];
+
+interface NotePet {
+  id: string;
+  name: string;
+  breed?: string | null;
+  groom_recipe?: unknown;
+}
+
+// Completed visits from the last 7 days whose pet got no grooming note on or
+// after the visit day. Any failure just hides the reminder.
+async function getMissingHaircutNotes(
+  supabase: AdminSupabase,
+): Promise<MissingNoteItem[]> {
+  const today = todayISO();
+  const since = addDays(today, -6);
+  const { data: visits, error } = await supabase
+    .from("appointments")
+    .select("id, appointment_date, pet_id, pets(*)")
+    .eq("status", "completed")
+    .gte("appointment_date", since)
+    .lte("appointment_date", today)
+    .order("appointment_date", { ascending: false });
+  if (error || !visits?.length) return [];
+
+  const petIds = [...new Set(visits.map((v) => v.pet_id).filter(Boolean))];
+  if (petIds.length === 0) return [];
+  const { data: notes } = await supabase
+    .from("groom_notes")
+    .select("pet_id, note, created_at")
+    .in("pet_id", petIds)
+    .eq("note_type", "grooming")
+    .order("created_at", { ascending: false });
+
+  const latestByPet = new Map<string, { note: string; created_at: string }>();
+  for (const n of notes ?? []) {
+    if (!latestByPet.has(n.pet_id)) latestByPet.set(n.pet_id, n);
+  }
+
+  const items: MissingNoteItem[] = [];
+  for (const v of visits) {
+    const raw = v.pets as unknown as NotePet | NotePet[] | null;
+    const pet = Array.isArray(raw) ? raw[0] : raw;
+    if (!pet) continue;
+    const last = latestByPet.get(pet.id);
+    if (last && last.created_at >= visitDayStartUTC(v.appointment_date)) continue;
+    const chips = recipeChips(pet.groom_recipe);
+    items.push({
+      appointmentId: v.id,
+      petId: pet.id,
+      petName: pet.name,
+      breed: pet.breed ?? "",
+      dayLabel: parseISO(v.appointment_date).toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+      }),
+      sameText: sameAsLastTimeNote(last?.note ?? null, chips),
+      hasHistory: !!last || chips.length > 0,
+    });
+  }
+  return items;
+}
+
 export default async function AdminDashboardPage({
   searchParams,
 }: {
@@ -66,6 +138,8 @@ export default async function AdminDashboardPage({
       byDay[appt.appointment_date].push(appt);
     }
   }
+
+  const missingNotes = await getMissingHaircutNotes(supabase);
 
   const prevStart = addDays(start, -7);
   const nextStart = addDays(start, 7);
@@ -149,6 +223,8 @@ export default async function AdminDashboardPage({
           Giveaway
         </Link>
       </div>
+
+      <MissingHaircutNotes items={missingNotes} />
 
       <div className="mt-6 flex items-center justify-between gap-4">
         <Link

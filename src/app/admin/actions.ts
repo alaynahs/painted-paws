@@ -30,6 +30,11 @@ import {
   postVisitThankYouEmail,
 } from "@/lib/notifications/templates";
 import { formatDate, formatHour } from "@/lib/format";
+import {
+  recipeChips,
+  sameAsLastTimeNote,
+  visitDayStartUTC,
+} from "@/lib/checkout-notes";
 
 // Marks a pet inactive (e.g. after they've passed away) so they no longer
 // show up as a bookable option — their profile and history stay intact.
@@ -680,4 +685,80 @@ export async function addBlockedDateRange(formData: FormData) {
   }
 
   revalidatePath("/admin/availability");
+}
+
+// ---------------------------------------------------------------------------
+// Haircut note reminder at checkout + on the dashboard.
+
+export interface CheckoutNoteInfo {
+  petId: string;
+  petName: string;
+  needsNote: boolean;
+  chips: string[];
+  lastNote: string | null;
+  lastNoteDate: string | null;
+  sameText: string;
+}
+
+export async function getCheckoutNoteInfo(
+  appointmentId: string,
+): Promise<CheckoutNoteInfo | null> {
+  const { supabase } = await requireAdmin();
+  const { data: appt } = await supabase
+    .from("appointments")
+    .select("id, appointment_date, pet_id, pets(*)")
+    .eq("id", appointmentId)
+    .single();
+  const pet = appt ? one(appt.pets as unknown as PetForNote | PetForNote[] | null) : null;
+  if (!appt || !pet) return null;
+
+  const { data: notes } = await supabase
+    .from("groom_notes")
+    .select("note, created_at")
+    .eq("pet_id", pet.id)
+    .eq("note_type", "grooming")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const last = notes?.[0] ?? null;
+  const chips = recipeChips(pet.groom_recipe);
+
+  return {
+    petId: pet.id,
+    petName: pet.name,
+    needsNote:
+      !last || last.created_at < visitDayStartUTC(appt.appointment_date),
+    chips,
+    lastNote: last?.note ?? null,
+    lastNoteDate: last?.created_at ?? null,
+    sameText: sameAsLastTimeNote(last?.note ?? null, chips),
+  };
+}
+
+interface PetForNote {
+  id: string;
+  name: string;
+  groom_recipe?: unknown;
+}
+
+export async function saveQuickGroomNote(
+  petId: string,
+  appointmentId: string | null,
+  note: string,
+): Promise<{ error?: string }> {
+  const { supabase } = await requireAdmin();
+  const text = note.trim();
+  if (!text) return { error: "Write a few words first." };
+
+  const { error } = await supabase.from("groom_notes").insert({
+    pet_id: petId,
+    appointment_id: appointmentId,
+    note_type: "grooming",
+    note: text,
+  });
+  if (error) return { error: `Note didn't save: ${error.message}` };
+
+  revalidatePath(`/admin/pets/${petId}`);
+  if (appointmentId) revalidatePath(`/admin/appointments/${appointmentId}`);
+  revalidatePath("/admin");
+  return {};
 }
