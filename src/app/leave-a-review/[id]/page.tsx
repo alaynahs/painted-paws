@@ -1,6 +1,9 @@
 import { notFound } from "next/navigation";
 import { createServiceClient } from "@/lib/supabase/service";
 import TipSelector from "@/components/tip-selector";
+import ReferAFriendCard from "@/components/refer-a-friend-card";
+import { getReferralLinkForCustomer } from "@/lib/referrals/referrals";
+import { REFERRAL_DISCOUNT_PERCENT } from "@/lib/referrals/constants";
 import { REVIEW_LINK } from "@/lib/notifications/templates";
 
 // Reached from the "ready for pickup" text — public, no login, since it's a
@@ -18,7 +21,7 @@ export default async function LeaveReviewPage({
 
   const { data: appointment } = await supabase
     .from("appointments")
-    .select("id, price, pets(name)")
+    .select("id, price, customer_id, pets(name)")
     .eq("id", id)
     .single();
 
@@ -27,6 +30,8 @@ export default async function LeaveReviewPage({
   const pet = Array.isArray(appointment.pets)
     ? appointment.pets[0]
     : appointment.pets;
+
+  const referralUrl = await getReferralLinkForCustomer(appointment.customer_id);
 
   const { data: photos } = await supabase
     .from("groom_photos")
@@ -121,6 +126,16 @@ export default async function LeaveReviewPage({
               <p className="mt-1.5 text-center text-xs text-muted">After</p>
             </div>
           </div>
+        </div>
+      )}
+
+      {referralUrl && (
+        <div className="text-left">
+          <ReferAFriendCard
+            link={referralUrl}
+            discountPercent={REFERRAL_DISCOUNT_PERCENT}
+            intro={`Loved how ${pet?.name ?? "your pet"} turned out? Share your link. Your friend gets ${REFERRAL_DISCOUNT_PERCENT}% off their first booking, and you get ${REFERRAL_DISCOUNT_PERCENT}% off your next one once they've booked and paid.`}
+          />
         </div>
       )}
     </div>

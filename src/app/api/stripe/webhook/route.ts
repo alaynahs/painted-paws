@@ -7,6 +7,7 @@ import {
   releaseCouponsForAppointment,
 } from "@/lib/coupons/actions";
 import { notifyEmail } from "@/lib/notifications/service";
+import { rewardReferrerForPaidAppointment } from "@/lib/referrals/referrals";
 import { BUSINESS_EMAIL, tipReceivedEmail } from "@/lib/notifications/templates";
 
 // Shared by the single-appointment "Pay Now" flow and the "pay for all
@@ -53,6 +54,11 @@ async function markAppointmentPaid(
       stripe_payment_intent_id: paymentIntentId,
     })
     .eq("id", appointmentId);
+
+  // A referred friend's first payment (full or deposit) earns whoever
+  // referred them their 10% coupon. Runs before the deposit/remainder early
+  // return below; it's a no-op for everyone else and never rewards twice.
+  await rewardReferrerForPaidAppointment(appointmentId);
 
   // A deposit or remainder installment doesn't re-send the full "you're
   // booked" notification set — that already went out at booking time (or

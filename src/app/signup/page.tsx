@@ -1,13 +1,18 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
+import { REFERRAL_COOKIE, REFERRAL_DISCOUNT_PERCENT } from "@/lib/referrals/constants";
 import { signup } from "@/app/auth/actions";
 import GoogleSignInButton from "@/components/google-signin-button";
 
 export default async function SignupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; referred?: string }>;
 }) {
-  const { error } = await searchParams;
+  const { error, referred } = await searchParams;
+  // Shown when the friend arrived through someone's share link (/r/<code>).
+  const hasReferral =
+    referred === "1" && (await cookies()).has(REFERRAL_COOKIE);
 
   return (
     <div className="mx-auto max-w-md px-6 py-20">
@@ -21,6 +26,14 @@ export default async function SignupPage({
         Set up your account once, then add your pet&apos;s info. You&apos;ll
         pick from your saved pets every time you book.
       </p>
+
+      {hasReferral && (
+        <p className="mt-6 rounded-xl border border-accent/40 bg-accent-tint px-4 py-3 text-center text-sm text-foreground">
+          A friend sent you here, so you&apos;ll get{" "}
+          <strong>{REFERRAL_DISCOUNT_PERCENT}% off your first booking</strong>{" "}
+          once you create your account.
+        </p>
+      )}
 
       {error && (
         <p className="mt-6 rounded-xl border border-border bg-accent-tint px-4 py-3 text-sm text-foreground">

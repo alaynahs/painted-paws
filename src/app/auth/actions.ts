@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { claimReferralForUser } from "@/lib/referrals/referrals";
 
 export async function login(formData: FormData) {
   const supabase = await createClient();
@@ -121,6 +122,10 @@ export async function signup(formData: FormData) {
         password_set: true,
       })
       .eq("id", data.user.id);
+
+    // Arrived through a friend's share link? Link the accounts and add the
+    // new customer's welcome coupon (no-op otherwise).
+    await claimReferralForUser(data.user.id);
   }
 
   // Requires "Confirm email" to be turned off in Supabase (Authentication >

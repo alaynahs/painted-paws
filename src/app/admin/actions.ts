@@ -3,6 +3,10 @@
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import {
+  getReferralLinkForCustomer,
+  rewardReferrerForPaidAppointment,
+} from "@/lib/referrals/referrals";
 import { headers } from "next/headers";
 import { requireAdmin } from "@/lib/supabase/admin";
 import { getPricingConfig } from "@/lib/pricing/config";
@@ -538,6 +542,7 @@ export async function markAppointmentComplete(
       reviewUrl: `${origin}/leave-a-review/${appt.id}${includeTip ? "" : "?notip=1"}`,
       pickupDropoff: appt.pickup_dropoff,
       includePhotos,
+      referralUrl: await getReferralLinkForCustomer(appt.customer_id),
     };
     await notifyEmail(
       supabase,
@@ -580,6 +585,8 @@ export async function markAppointmentPaid(appointmentId: string) {
     // either way.
     .update({ payment_status: "paid", amount_paid: appt?.price ?? 0 })
     .eq("id", appointmentId);
+  // Same referral reward the Stripe webhook gives, for friends who paid in person.
+  await rewardReferrerForPaidAppointment(appointmentId);
   revalidatePath(`/admin/appointments/${appointmentId}`);
   redirect(`/admin/appointments/${appointmentId}?message=Marked+paid.`);
 }

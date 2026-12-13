@@ -12,6 +12,9 @@ import { payAppointmentNow, payAllUnpaidAppointmentsNow } from "@/app/book/actio
 import { updatePasswordFromAccount } from "@/app/auth/actions";
 import MembershipCard from "@/components/membership-card";
 import PastAppointmentsList from "@/components/past-appointments-list";
+import ReferAFriendCard from "@/components/refer-a-friend-card";
+import { getReferralSummary } from "@/lib/referrals/referrals";
+import { REFERRAL_DISCOUNT_PERCENT, referralLink } from "@/lib/referrals/constants";
 import { formatDate, formatHour, todayInCentral } from "@/lib/format";
 import {
   formatServiceLabel,
@@ -110,6 +113,8 @@ export default async function AccountPage({
     .select("id, discount_percent, discount_amount, note, used_at")
     .eq("customer_id", user.id)
     .order("created_at", { ascending: false });
+
+  const referral = await getReferralSummary(user.id);
 
   const unpaidOnlineAppointments = upcomingAppointments
     .filter(
@@ -283,6 +288,15 @@ export default async function AccountPage({
           </p>
         )}
       </section>
+
+      {referral && (
+        <ReferAFriendCard
+          link={referralLink(referral.code)}
+          discountPercent={REFERRAL_DISCOUNT_PERCENT}
+          friendsJoined={referral.friendsJoined}
+          friendsBooked={referral.friendsBooked}
+        />
+      )}
 
       <details className="group mt-8 rounded-2xl border border-border bg-card p-6">
         <summary className="flex cursor-pointer list-none items-center justify-between [&::-webkit-details-marker]:hidden">

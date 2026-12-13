@@ -547,7 +547,16 @@ export function postVisitThankYouEmail(vars: {
   reviewUrl: string;
   pickupDropoff: boolean;
   includePhotos: boolean;
+  // The customer's personal friend-referral link, when they have one.
+  referralUrl?: string | null;
 }): EmailContent {
+  const referralLines = vars.referralUrl
+    ? `
+
+Know someone who'd love us too? Share your link: your friend gets 10% off their first booking, and you get 10% off your next one once they book.
+[Share your referral link](${vars.referralUrl})`
+    : "";
+
   if (!vars.includePhotos) {
     return {
       subject: `${vars.petName} is all done! 🐾`,
@@ -556,7 +565,7 @@ export function postVisitThankYouEmail(vars: {
 ${vars.petName} is all fresh, clean, and ready to head home!${pickupUrgencyLine(vars.pickupDropoff)}
 
 We'd love to hear how it went:
-[Leave a review here](${vars.reviewUrl})
+[Leave a review here](${vars.reviewUrl})${referralLines}
 
 Thank you again — we hope to see you both soon!
 ${BUSINESS_NAME}`,
@@ -570,7 +579,7 @@ ${BUSINESS_NAME}`,
 ${vars.petName} is all fresh, clean, and ready to head home!${pickupUrgencyLine(vars.pickupDropoff)}
 
 See ${vars.petName}'s before and after pictures here:
-[View before and after pictures](${vars.reviewUrl})
+[View before and after pictures](${vars.reviewUrl})${referralLines}
 
 Thank you again — we hope to see you both soon!
 ${BUSINESS_NAME}`,
