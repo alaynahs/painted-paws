@@ -510,7 +510,14 @@ export async function getBookedHours(
   candidateWeightLb?: number | null,
   candidatePickupDropoff?: boolean,
 ): Promise<HourAvailability> {
-  const supabase = await createClient();
+  // Must see EVERY customer's appointments, not just the signed-in
+  // customer's. Row-level security only lets a customer read their own
+  // appointments, so the normal session client made other people's bookings
+  // invisible here: customers were offered times inside another dog's
+  // 2-hour gap and on days already at the daily cap. The service client
+  // bypasses that, and this function only ever returns slot times and
+  // yes/no flags, never anyone's appointment details.
+  const supabase = createServiceClient();
   let query = supabase
     .from("appointments")
     .select(
@@ -605,7 +612,10 @@ export async function getUnavailableDates(
   // as unavailable either way.
   isAdmin: boolean = false,
 ): Promise<string[]> {
-  const supabase = await createClient();
+  // Service client for the same reason as getBookedHours: counting a day's
+  // appointments has to include other customers' bookings. Only dates are
+  // returned.
+  const supabase = createServiceClient();
 
   const [{ data: blocks }, { data: appts }, config] = await Promise.all([
     supabase
@@ -764,6 +774,42 @@ export async function getAvailableGroomCredits(petId: string, service: string) {
   );
 }
 
+// The real server-side check for a customer-chosen time. The time picker
+// greys out unavailable times, but that is only a convenience: this is what
+// actually enforces the daily cap, the spacing gap around other dogs, the
+// owner's blocked days/hours, and her weekly hours. Admin bookings skip it
+// on purpose (the owner may knowingly squeeze one in).
+async function customerSlotError(
+  date: string,
+  hour: number,
+  minute: number,
+  weightLb: number | null,
+  pickupDropoff: boolean,
+  excludeAppointmentId?: string,
+): Promise<string | null> {
+  const slot = hour + minute / 60;
+  const config = await getPricingConfig();
+  if (!openSlotsForDate(config.weeklySchedule, date).includes(slot)) {
+    return "That time isn't available. Please pick another time.";
+  }
+  const availability = await getBookedHours(
+    date,
+    excludeAppointmentId,
+    weightLb,
+    pickupDropoff,
+  );
+  if (availability.dayBlocked) {
+    return "We're closed that day. Please pick another day.";
+  }
+  if (availability.dayFull) {
+    return "That day is fully booked. Please pick another day.";
+  }
+  if (availability.bookedHours.includes(slot)) {
+    return "That time was just taken or is too close to another appointment. Please pick another time.";
+  }
+  return null;
+}
+
 export async function createAppointment(formData: FormData) {
   const supabase = await createClient();
   const {
@@ -785,15 +831,6 @@ export async function createAppointment(formData: FormData) {
   const timeIssue = bookingTimeError(fields.date, fields.hour, fields.pickupDropoff, fields.minute);
   if (timeIssue) {
     redirect(`/book?error=${encodeURIComponent(timeIssue)}`);
-  }
-
-  // The time picker only offers open times, but this is the hard stop for
-  // a time the owner has taken out of her weekly schedule.
-  const openSlots = openSlotsForDate((await getPricingConfig()).weeklySchedule, fields.date);
-  if (!openSlots.includes(fields.hour + fields.minute / 60)) {
-    redirect(
-      `/book?error=${encodeURIComponent("That time isn't available. Please pick another time.")}`,
-    );
   }
 
   const pickupIssue = await pickupAddressError(
@@ -856,20 +893,18 @@ export async function createAppointment(formData: FormData) {
   const totalDiscountPercent = (promoDiscountPercent ?? 0) + couponPercent || null;
   const config = await getPricingConfig();
 
-  // The UI already disables full days in the calendar/hour picker, but
-  // that's advisory only — this is the actual hard stop, so a customer
-  // can't slip past the daily cap by racing another booking or just
-  // POSTing directly. Admin bookings (adminCreateAppointment) never call
-  // this function at all, so they're unaffected by this limit.
-  const { count: dayCount } = await supabase
-    .from("appointments")
-    .select("id", { count: "exact", head: true })
-    .eq("appointment_date", fields.date)
-    .neq("status", "cancelled");
-  if ((dayCount ?? 0) >= config.maxAppointmentsPerDay) {
-    redirect(
-      `/book?error=${encodeURIComponent("That day is fully booked. Please pick another day.")}`,
-    );
+  // Hard stop for the daily cap, spacing gap, closed days and weekly hours
+  // (see customerSlotError). Admin bookings (adminCreateAppointment) never
+  // call this function, so they're unaffected by these limits.
+  const slotIssue = await customerSlotError(
+    fields.date,
+    fields.hour,
+    fields.minute,
+    pet.weight_lb ?? null,
+    fields.pickupDropoff,
+  );
+  if (slotIssue) {
+    redirect(`/book?error=${encodeURIComponent(slotIssue)}`);
   }
 
   const advanceDiscount = advanceBookingDiscountAmount(config, fields.date);
@@ -1036,6 +1071,37 @@ export async function updateAppointment(formData: FormData) {
 
   if (!pet) {
     redirect(`${editPath}?error=Pet%20not%20found`);
+  }
+
+  // A customer moving their appointment to a new day/time (or switching on
+  // pickup & drop-off, which widens the gap) gets the same hard stop as a
+  // new booking. Edits that keep the same time and trip type aren't
+  // re-checked, so a customer can still update notes on an existing booking.
+  if (!admin) {
+    const { data: current } = await supabase
+      .from("appointments")
+      .select("appointment_date, appointment_hour, appointment_minute, pickup_dropoff")
+      .eq("id", appointmentId)
+      .single();
+    const moved =
+      !current ||
+      current.appointment_date !== fields.date ||
+      current.appointment_hour !== fields.hour ||
+      (current.appointment_minute ?? 0) !== fields.minute ||
+      (!current.pickup_dropoff && fields.pickupDropoff);
+    if (moved) {
+      const slotIssue = await customerSlotError(
+        fields.date,
+        fields.hour,
+        fields.minute,
+        pet.weight_lb ?? null,
+        fields.pickupDropoff,
+        appointmentId,
+      );
+      if (slotIssue) {
+        redirect(`${editPath}?error=${encodeURIComponent(slotIssue)}`);
+      }
+    }
   }
 
   // Edits neither grant nor revoke a promo (or the advance booking
