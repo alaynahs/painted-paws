@@ -40,6 +40,7 @@ import { getActivePromotion, type ActivePromotion } from "@/lib/promotions/actio
 import { promotionAppliesToDate } from "@/lib/promotions/helpers";
 import { getCustomerCoupons, redeemCouponCode } from "@/lib/coupons/actions";
 import { logBookingStep } from "@/lib/analytics/booking-funnel";
+import { getOrCreateVisitorId } from "@/lib/analytics/visitor-id";
 import {
   ADMIN_EXTRA_HOURS,
   BOOKING_HOURS as HOURS,
@@ -191,6 +192,8 @@ export default function BookingFlow({
   config,
   customerId,
   initialPetId,
+  initialStep,
+  guest,
 }: {
   pets: Pet[];
   mode?: "create" | "edit";
@@ -204,6 +207,17 @@ export default function BookingFlow({
   customerId?: string;
   // Pre-picks this pet (e.g. one just added on the add-a-pet page).
   initialPetId?: string;
+  // Opens on this step (1 to 4) instead of the first one, e.g. straight on
+  // the waiver-and-payment step for a guest who has just made their account.
+  initialStep?: number;
+  // A visitor with no account yet. They go through the same first three
+  // steps with the pet they described; the last step asks who they are
+  // (through these two actions) instead of for the waiver and payment.
+  guest?: {
+    detailsAction: (formData: FormData) => void;
+    googleAction: (formData: FormData) => void;
+    editPetHref: string;
+  };
 }) {
   const [petId, setPetId] = useState(
     pets.find((p) => p.id === initialPetId)?.id ?? pets[0]?.id ?? "",
@@ -242,7 +256,9 @@ export default function BookingFlow({
   // New bookings (customer and owner) go step by step; editing stays one page.
   const stepped = mode === "create";
   const formRef = useRef<HTMLFormElement>(null);
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(
+    initialStep && initialStep >= 1 && initialStep <= 4 ? initialStep : 1,
+  );
   // "Show all add-ons" — the first few cheapest are always visible.
   const [addOnsOpen, setAddOnsOpen] = useState(false);
   const [packageTier, setPackageTier] = useState<PackageTier | "none">(
@@ -414,7 +430,9 @@ export default function BookingFlow({
   // full page-view analytics system for a two-step form.
   useEffect(() => {
     if (isAdmin || mode !== "create") return;
-    logBookingStep("landed");
+    // A guest has no account to count the visit against, so it's counted
+    // by their browser's visitor id instead (same as the home page).
+    logBookingStep("landed", guest ? getOrCreateVisitorId() : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per mount only, not on every isAdmin/mode change
   }, []);
 
@@ -424,7 +442,8 @@ export default function BookingFlow({
       return;
     }
     trackedPickedTime.current = true;
-    logBookingStep("picked_time");
+    logBookingStep("picked_time", guest ? getOrCreateVisitorId() : undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- guest never changes after mount
   }, [isAdmin, mode, hour]);
 
   useEffect(() => {
@@ -810,7 +829,12 @@ export default function BookingFlow({
     const top = (formRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 24;
     window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   }
-  const STEP_LABELS = ["Pet & service", "Extras", "Day & time", "Review & pay"];
+  const STEP_LABELS = [
+    "Pet & service",
+    "Extras",
+    "Day & time",
+    guest ? "Your details" : "Review & pay",
+  ];
   const nextLabel =
     step === 1
       ? tooYoungToBook
@@ -826,7 +850,9 @@ export default function BookingFlow({
             ? "Add your pickup address to continue"
             : !step3Ok
               ? "Check your pickup address"
-              : "Next: review";
+              : guest
+                ? "Next: your details"
+                : "Next: review";
   const nextDisabled =
     (step === 1 && !step1Ok) || (step === 2 && !step2Ok) || (step === 3 && !step3Ok);
 
@@ -904,7 +930,11 @@ export default function BookingFlow({
   return (
     <form
       ref={formRef}
-      action={action ?? (mode === "edit" ? updateAppointment : createAppointment)}
+      action={
+        guest?.detailsAction ??
+        action ??
+        (mode === "edit" ? updateAppointment : createAppointment)
+      }
       onSubmit={() => setSubmitting(true)}
       className={
         stepped
@@ -1015,6 +1045,30 @@ export default function BookingFlow({
         </div>
       )}
 
+      {guest && (
+        <div className="flex items-center gap-3 rounded-2xl border-2 border-border bg-card p-4">
+          <span
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-serif text-lg text-foreground ${
+              pet.species === "dog" ? "bg-pastel-pink" : "bg-pastel-mint"
+            }`}
+          >
+            {pet.name.charAt(0).toUpperCase()}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium text-foreground">{pet.name}</span>
+            <span className="block truncate text-xs text-muted">
+              {pet.breed} · {pet.weight_lb} lb · {pet.coat} coat
+            </span>
+          </span>
+          <a
+            href={guest.editPetHref}
+            className="shrink-0 text-sm font-medium text-accent-dark underline underline-offset-4 hover:text-accent"
+          >
+            Change
+          </a>
+        </div>
+      )}
+
       <p className="rounded-xl border border-border bg-accent-tint px-4 py-2.5 text-xs text-foreground/90">
         Bringing more than one pet? Please contact us directly so we can
         coordinate your visit.
@@ -1029,7 +1083,7 @@ export default function BookingFlow({
             We don&apos;t have a current rabies vaccination record on file
             for {pet.name}. We must see proof of vaccination before their
             appointment. Please upload it from {pet.name}&apos;s pet profile
-            as soon as possible.
+            {guest ? " after you book." : " as soon as possible."}
           </p>
         </div>
       )}
@@ -1459,7 +1513,120 @@ export default function BookingFlow({
       </div>
       </div>
 
+      {/* ───────── Step 4 for a guest: who's booking ───────── */}
+      {guest && (
+        <div className={show(4) ? "space-y-6" : "hidden"}>
+          <div>
+            <h2 className={sectionTitle}>Last step: who&apos;s booking?</h2>
+            <p className="mt-1 text-sm text-muted">
+              This is the only time we ask. We save it with {pet.name}&apos;s
+              details so next time is quick.
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            formAction={guest.googleAction}
+            formNoValidate
+            disabled={step !== 4 || hour === null || submitting}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border-2 border-border bg-card px-6 text-sm font-medium text-foreground transition-colors hover:border-accent-dark/60 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.87c2.27-2.09 3.55-5.17 3.55-8.66Z" />
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.94-2.92l-3.87-3c-1.08.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.11A12 12 0 0 0 12 24Z" />
+              <path fill="#FBBC05" d="M5.27 14.27a7.2 7.2 0 0 1 0-4.54v-3.1H1.27a12 12 0 0 0 0 10.75l4-3.11Z" />
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.94 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.63l4 3.1C6.22 6.86 8.87 4.75 12 4.75Z" />
+            </svg>
+            Continue with Google
+          </button>
+
+          <div className="flex items-center gap-3 text-xs text-muted">
+            <span className="h-px flex-1 bg-border" />
+            or
+            <span className="h-px flex-1 bg-border" />
+          </div>
+
+          <div>
+            <label className="text-sm font-medium text-foreground" htmlFor="guest-name">
+              Your name
+            </label>
+            <input
+              id="guest-name"
+              name="fullName"
+              type="text"
+              autoComplete="name"
+              required={step === 4}
+              placeholder="First and last name"
+              className="mt-2 w-full rounded-xl border-2 border-border bg-card px-4 py-3 text-base text-foreground outline-none focus:border-accent-dark sm:text-sm"
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="text-sm font-medium text-foreground" htmlFor="guest-phone">
+                Phone
+              </label>
+              <input
+                id="guest-phone"
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+                required={step === 4}
+                placeholder="(512) 555-0123"
+                className="mt-2 w-full rounded-xl border-2 border-border bg-card px-4 py-3 text-base text-foreground outline-none focus:border-accent-dark sm:text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium text-foreground" htmlFor="guest-email">
+                Email
+              </label>
+              <input
+                id="guest-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required={step === 4}
+                placeholder="you@example.com"
+                className="mt-2 w-full rounded-xl border-2 border-border bg-card px-4 py-3 text-base text-foreground outline-none focus:border-accent-dark sm:text-sm"
+              />
+            </div>
+          </div>
+          <label className="flex items-start gap-3 text-sm text-foreground">
+            <input
+              type="checkbox"
+              name="smsConsent"
+              required={step === 4}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-accent"
+            />
+            <span>
+              I agree to receive appointment texts (confirmations and
+              reminders).
+            </span>
+          </label>
+          <p className="text-xs text-muted">
+            No password to make up today. You&apos;ll stay signed in on this
+            device, and you can create a password any time from the login
+            page.
+          </p>
+
+          <div className="rounded-2xl border border-border bg-card px-4 py-3 text-sm">
+            <p className="font-medium text-foreground">Next: waiver and payment</p>
+            <p className="mt-0.5 text-muted">
+              Your day and time aren&apos;t held until you&apos;ve paid.
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            disabled={step !== 4 || hour === null || submitting}
+            className="w-full rounded-full bg-accent px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {hour === null ? "Pick a time to continue" : "Continue to waiver and payment"}
+          </button>
+        </div>
+      )}
+
       {/* ───────── Step 4: review & pay ───────── */}
+      {!guest && (
       <div className={show(4) ? "space-y-8" : "hidden"}>
       {stepped && (
         <h2 className={sectionTitle}>Almost done</h2>
@@ -1729,6 +1896,7 @@ export default function BookingFlow({
       </button>
 
       </div>
+      )}
 
       {stepped && (
         <div className="flex flex-wrap items-center gap-3">

@@ -6,9 +6,12 @@ import FirstTimePasswordPrompt from "@/components/first-time-password-prompt";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; message?: string }>;
+  searchParams: Promise<{ error?: string; message?: string; next?: string }>;
 }) {
-  const { error, message } = await searchParams;
+  const { error, message, next } = await searchParams;
+  // Where to continue after logging in (e.g. a booking started as a guest).
+  const safeNext =
+    next && next.startsWith("/") && !next.startsWith("//") ? next : undefined;
 
   return (
     <div className="mx-auto max-w-md px-6 py-20">
@@ -31,7 +34,7 @@ export default async function LoginPage({
       )}
 
       <div className="mt-8">
-        <GoogleSignInButton />
+        <GoogleSignInButton next={safeNext} />
       </div>
 
       <div className="mt-6 flex items-center gap-3 text-xs text-muted">
@@ -41,6 +44,7 @@ export default async function LoginPage({
       </div>
 
       <form action={login} className="mt-6 space-y-4">
+        {safeNext && <input type="hidden" name="next" value={safeNext} />}
         <div>
           <label className="text-sm font-medium text-foreground" htmlFor="email">
             Email or phone number

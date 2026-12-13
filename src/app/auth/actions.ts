@@ -6,10 +6,21 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { claimReferralForUser } from "@/lib/referrals/referrals";
 
+// A same-site path to continue to after signing in (e.g. back to a booking
+// someone started before logging in). Anything else is ignored.
+function safeNextPath(value: FormDataEntryValue | null): string | null {
+  const next = typeof value === "string" ? value : "";
+  return next.startsWith("/") && !next.startsWith("//") && !next.includes("\\")
+    ? next
+    : null;
+}
+
 export async function login(formData: FormData) {
   const supabase = await createClient();
   const identifier = ((formData.get("email") as string) || "").trim();
   const password = formData.get("password") as string;
+  const next = safeNextPath(formData.get("next"));
+  const nextParam = next ? `&next=${encodeURIComponent(next)}` : "";
 
   // Supabase Auth identities here are all email-based (see signup below) —
   // phone is just a profiles column, not a verified auth identity — so a
@@ -20,7 +31,7 @@ export async function login(formData: FormData) {
     const digits = identifier.replace(/\D/g, "");
     if (!digits) {
       redirect(
-        `/login?error=${encodeURIComponent("Enter your email or phone number.")}`,
+        `/login?error=${encodeURIComponent("Enter your email or phone number.")}${nextParam}`,
       );
     }
 
@@ -36,7 +47,7 @@ export async function login(formData: FormData) {
       redirect(
         `/login?error=${encodeURIComponent(
           "We couldn't find an account with that phone number.",
-        )}`,
+        )}${nextParam}`,
       );
     }
     email = match.email;
@@ -44,9 +55,9 @@ export async function login(formData: FormData) {
 
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
-    redirect(`/login?error=${encodeURIComponent(error.message)}`);
+    redirect(`/login?error=${encodeURIComponent(error.message)}${nextParam}`);
   }
-  redirect("/account");
+  redirect(next ?? "/account");
 }
 
 export async function signup(formData: FormData) {
@@ -142,14 +153,15 @@ export async function signup(formData: FormData) {
   redirect("/account/pets/new");
 }
 
-export async function signInWithGoogle() {
+export async function signInWithGoogle(formData?: FormData) {
   const supabase = await createClient();
   const origin = (await headers()).get("origin");
+  const next = safeNextPath(formData?.get("next") ?? null) ?? "/account";
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      redirectTo: `${origin}/auth/callback?next=/account`,
+      redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
     },
   });
 
