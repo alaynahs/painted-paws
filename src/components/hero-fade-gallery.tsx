@@ -134,7 +134,13 @@ export default function HeroFadeGallery({
         </>
       )}
 
-      <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-1.5">
+      {items[index]?.src && items[index].caption && (
+        <div className="pointer-events-none absolute bottom-4 left-4 max-w-[55%] rounded-xl bg-card/95 px-3 py-2 text-[13px] leading-snug text-foreground shadow-sm">
+          {items[index].caption}
+        </div>
+      )}
+
+      <div className="absolute right-4 bottom-5 flex gap-1.5">
         {items.map((_, i) => (
           <span
             key={i}
