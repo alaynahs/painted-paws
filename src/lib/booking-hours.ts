@@ -15,6 +15,56 @@ export function expandToHalfHourSlots(hours: number[]): number[] {
   return hours.flatMap((h) => [h, h + 0.5]);
 }
 
+// Every half-hour start time the owner can switch on in her weekly
+// schedule (/admin/availability). 7:00 AM through 6:30 PM — inside the
+// database's appointment_hour range (6 to 20).
+export const SCHEDULE_SLOT_CHOICES: number[] = expandToHalfHourSlots([
+  7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+]);
+
+// Index = JavaScript weekday (0 = Sunday … 6 = Saturday), matching Date#getDay.
+export const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
+// A weekly schedule is 7 lists of open start times (decimal hours, 9.5 =
+// 9:30), one per weekday. An empty list means closed all day, every week.
+export type WeeklySchedule = number[][];
+
+// Until the owner edits it: open every day, 8:00 AM to 4:30 PM, which is
+// exactly what customers could book before the schedule was editable.
+export const DEFAULT_WEEKLY_SCHEDULE: WeeklySchedule = Array.from({ length: 7 }, () =>
+  expandToHalfHourSlots(BOOKING_HOURS),
+);
+
+// Turns whatever is stored into a safe schedule: 7 days, only known slot
+// times, sorted, no duplicates. Anything malformed falls back to the default.
+export function sanitizeWeeklySchedule(value: unknown): WeeklySchedule {
+  if (!Array.isArray(value) || value.length !== 7) return DEFAULT_WEEKLY_SCHEDULE;
+  return value.map((day, i) => {
+    if (!Array.isArray(day)) return DEFAULT_WEEKLY_SCHEDULE[i];
+    return Array.from(
+      new Set(day.map(Number).filter((n) => SCHEDULE_SLOT_CHOICES.includes(n))),
+    ).sort((a, b) => a - b);
+  });
+}
+
+// Weekday of a YYYY-MM-DD date. Parsed at local noon so no time zone can
+// tip it into the neighbouring day.
+export function weekdayOfISODate(date: string): number {
+  return new Date(`${date}T12:00:00`).getDay();
+}
+
+export function openSlotsForDate(schedule: WeeklySchedule, date: string): number[] {
+  return schedule[weekdayOfISODate(date)] ?? [];
+}
+
 // Painted Paws' spacing rule: every appointment gets a minimum amount of
 // breathing room around it so back-to-back grooms don't run into each
 // other. Bigger dogs and pickup & drop-off trips both eat more of the day

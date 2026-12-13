@@ -48,6 +48,8 @@ import {
   MIN_ONLINE_BOOKING_LEAD_MINUTES,
   PICKUP_MIN_LEAD_HOURS,
   expandToHalfHourSlots,
+  openSlotsForDate,
+  SCHEDULE_SLOT_CHOICES,
   minGapHoursFor,
 } from "@/lib/booking-hours";
 import {
@@ -535,7 +537,12 @@ export async function getBookedHours(
 
   // Every slot either the customer or admin flow could offer — cheap to
   // compute in full regardless of which one is asking.
-  const allSlots = expandToHalfHourSlots([...BOOKING_HOURS, ...ADMIN_EXTRA_HOURS]);
+  const allSlots = Array.from(
+    new Set([
+      ...expandToHalfHourSlots([...BOOKING_HOURS, ...ADMIN_EXTRA_HOURS]),
+      ...SCHEDULE_SLOT_CHOICES,
+    ]),
+  );
   const candidateGap = minGapHoursFor(
     candidateWeightLb ?? null,
     !!candidatePickupDropoff,
@@ -563,13 +570,14 @@ export async function getBookedHours(
   }
 
   if (dayFull) {
-    for (const h of BOOKING_HOURS) {
-      bookedHours.add(h);
-      bookedHours.add(h + 0.5);
-    }
+    for (const slot of allSlots) bookedHours.add(slot);
   }
 
-  const dayBlocked = (blocks ?? []).some((b) => b.blocked_hour === null);
+  // A weekday the owner has closed in her weekly schedule counts as a
+  // closed day, the same as a one-off blocked date.
+  const dayBlocked =
+    (blocks ?? []).some((b) => b.blocked_hour === null) ||
+    openSlotsForDate(config.weeklySchedule, date).length === 0;
   for (const b of blocks ?? []) {
     if (b.blocked_hour !== null) {
       bookedHours.add(b.blocked_hour);
@@ -618,6 +626,20 @@ export async function getUnavailableDates(
   const unavailable = new Set((blocks ?? []).map((b) => b.blocked_date as string));
 
   if (isAdmin) return Array.from(unavailable);
+
+  // Weekdays closed in the owner's weekly schedule. The owner herself can
+  // still book them (returned above), in case she wants to fit one in.
+  for (
+    let d = new Date(`${startDate}T12:00:00`);
+    d <= new Date(`${endDate}T12:00:00`);
+    d.setDate(d.getDate() + 1)
+  ) {
+    if ((config.weeklySchedule[d.getDay()] ?? []).length === 0) {
+      unavailable.add(
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+      );
+    }
+  }
 
   const countByDate = new Map<string, number>();
   for (const a of appts ?? []) {
@@ -763,6 +785,15 @@ export async function createAppointment(formData: FormData) {
   const timeIssue = bookingTimeError(fields.date, fields.hour, fields.pickupDropoff, fields.minute);
   if (timeIssue) {
     redirect(`/book?error=${encodeURIComponent(timeIssue)}`);
+  }
+
+  // The time picker only offers open times, but this is the hard stop for
+  // a time the owner has taken out of her weekly schedule.
+  const openSlots = openSlotsForDate((await getPricingConfig()).weeklySchedule, fields.date);
+  if (!openSlots.includes(fields.hour + fields.minute / 60)) {
+    redirect(
+      `/book?error=${encodeURIComponent("That time isn't available. Please pick another time.")}`,
+    );
   }
 
   const pickupIssue = await pickupAddressError(

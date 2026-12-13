@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_PRICING_CONFIG, type PricingConfig } from "./pricing";
+import { sanitizeWeeklySchedule } from "@/lib/booking-hours";
 
 // addOns arrays are matched positionally against DOG_ADD_ON_NAMES/
 // CAT_ADD_ON_NAMES, so a stored array can be shorter than today's defaults
@@ -52,6 +53,10 @@ function mergeWithDefaults(
     },
     maxAppointmentsPerDay:
       partial.maxAppointmentsPerDay ?? d.maxAppointmentsPerDay,
+    weeklySchedule:
+      partial.weeklySchedule === undefined
+        ? d.weeklySchedule
+        : sanitizeWeeklySchedule(partial.weeklySchedule),
   };
 }
 

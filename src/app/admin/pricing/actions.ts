@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/supabase/admin";
 import { getPricingConfig } from "@/lib/pricing/config";
+import { sanitizeWeeklySchedule } from "@/lib/booking-hours";
 import {
   DOG_ADD_ON_NAMES,
   CAT_ADD_ON_NAMES,
@@ -205,4 +206,24 @@ export async function updateBookingLimits(formData: FormData) {
     maxAppointmentsPerDay: Math.max(1, num(formData, "maxAppointmentsPerDay")),
   }));
   redirect("/admin/pricing?saved=bookingLimits");
+}
+
+// Weekly open hours (see /admin/availability). The form sends the whole
+// week as JSON; sanitizeWeeklySchedule drops anything that isn't a known
+// half-hour slot.
+export async function updateWeeklySchedule(formData: FormData) {
+  const raw = formData.get("weeklySchedule");
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(typeof raw === "string" ? raw : "");
+  } catch {
+    parsed = null;
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 7) {
+    redirect("/admin/availability?error=Could%20not%20save%20your%20hours.%20Please%20try%20again.");
+  }
+  const weeklySchedule = sanitizeWeeklySchedule(parsed);
+  await saveConfigPatch((c) => ({ ...c, weeklySchedule }));
+  revalidatePath("/admin/availability");
+  redirect("/admin/availability?saved=hours");
 }

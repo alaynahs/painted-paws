@@ -46,6 +46,7 @@ import {
   MIN_ONLINE_BOOKING_LEAD_MINUTES,
   PICKUP_MIN_LEAD_HOURS,
   expandToHalfHourSlots,
+  openSlotsForDate,
 } from "@/lib/booking-hours";
 import { centralWallClockToInstant, formatHour } from "@/lib/format";
 import {
@@ -834,7 +835,15 @@ export default function BookingFlow({
         : "border-border bg-card hover:border-accent-dark/60"
     }`;
 
-  const allSlots = expandToHalfHourSlots(isAdmin ? [...HOURS, ...ADMIN_EXTRA_HOURS] : HOURS);
+  // Customers see only the times open in the owner's weekly schedule for
+  // this weekday. The owner sees her usual full range plus anything open
+  // that day, so she can still book outside the customer hours.
+  const daySlots = openSlotsForDate(config.weeklySchedule, date);
+  const allSlots = isAdmin
+    ? Array.from(
+        new Set([...expandToHalfHourSlots([...HOURS, ...ADMIN_EXTRA_HOURS]), ...daySlots]),
+      ).sort((a, b) => a - b)
+    : daySlots;
   const slotGroups = [
     { label: "Morning", slots: allSlots.filter((s) => s < 12) },
     { label: isAdmin ? "Afternoon & evening" : "Afternoon", slots: allSlots.filter((s) => s >= 12) },
@@ -1319,7 +1328,7 @@ export default function BookingFlow({
             <span className="font-sans text-sm font-normal text-muted">(checking availability…)</span>
           )}
         </h2>
-        {!loadingHours && dayBlocked && (
+        {((!isAdmin && daySlots.length === 0) || (!loadingHours && dayBlocked)) && (
           <p className="mt-2 rounded-lg bg-accent-tint px-3 py-2 text-xs text-foreground">
             We&apos;re closed on this date. Please pick another day.
           </p>
@@ -1331,7 +1340,7 @@ export default function BookingFlow({
               : "This day is fully booked. Please pick another day."}
           </p>
         )}
-        {slotGroups.map((group) => (
+        {slotGroups.filter((g) => g.slots.length > 0).map((group) => (
           <div key={group.label} className="mt-3">
             <p className="mb-2 text-xs font-semibold text-muted">{group.label}</p>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -1373,8 +1382,8 @@ export default function BookingFlow({
         )}
         <p className="mt-2 text-xs text-muted">
           {isAdmin
-            ? "Customers book 8 AM – 4 PM; 5 PM, 6 PM, and any custom time above are for admin bookings only. Slots marked (booked) already have another appointment — you can still pick one to intentionally double-book (e.g. two dogs from the same household at once)."
-            : "Crossed-out times are already booked. Appointments run 8 AM – 4 PM, one pet at a time."}
+            ? "Customers can only book the times open in your weekly schedule (Availability page); every other time here, and any custom time above, is for your bookings only. Slots marked (booked) already have another appointment — you can still pick one to intentionally double-book (e.g. two dogs from the same household at once)."
+            : "Crossed-out times are already booked. Appointments are one pet at a time."}
           {pickupDropoff &&
             ` Pickup & drop-off requires booking at least ${PICKUP_MIN_LEAD_HOURS} hour${PICKUP_MIN_LEAD_HOURS === 1 ? "" : "s"} ahead.`}
         </p>

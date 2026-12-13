@@ -6,6 +6,9 @@ import {
   removeBlockedSlot,
 } from "@/app/admin/actions";
 import { BOOKING_HOURS } from "@/lib/booking-hours";
+import { getPricingConfig } from "@/lib/pricing/config";
+import { updateWeeklySchedule } from "@/app/admin/pricing/actions";
+import WeeklyScheduleEditor from "@/components/weekly-schedule-editor";
 import { formatDate, formatHour } from "@/lib/format";
 
 function todayISO() {
@@ -13,8 +16,14 @@ function todayISO() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export default async function AdminAvailabilityPage() {
+export default async function AdminAvailabilityPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ saved?: string; error?: string }>;
+}) {
   const { supabase } = await requireAdmin();
+  const { saved, error } = await searchParams;
+  const config = await getPricingConfig();
 
   const { data: blocks } = await supabase
     .from("blocked_slots")
@@ -38,10 +47,36 @@ export default async function AdminAvailabilityPage() {
         </Link>
       </div>
       <p className="mt-3 text-sm text-muted">
-        Close off a whole day or a specific hour so customers can&apos;t book
-        it. Appointments already booked are unaffected. This only blocks new
+        Set your regular weekly hours, or close off a whole day or a specific
+        hour so customers can&apos;t book it. Appointments already booked are unaffected. This only blocks new
         bookings.
       </p>
+
+      <section className="mt-8 rounded-2xl border border-border bg-card p-6">
+        <h2 className="font-serif text-lg text-foreground">Weekly hours</h2>
+        <p className="mt-1 text-xs text-muted">
+          The times customers can book, every week. Switch a day off to close
+          it every week, or tap a time to remove or add it. Appointments
+          already booked stay as they are.
+        </p>
+        {saved === "hours" && (
+          <p className="mt-3 rounded-xl bg-accent-tint px-4 py-2.5 text-sm text-foreground">
+            Saved. Customers will only see these times from now on.
+          </p>
+        )}
+        {error && (
+          <p className="mt-3 rounded-xl border border-border bg-accent-tint px-4 py-2.5 text-sm text-foreground">
+            {error}
+          </p>
+        )}
+        <div className="mt-4">
+          <WeeklyScheduleEditor
+            key={JSON.stringify(config.weeklySchedule)}
+            initial={config.weeklySchedule}
+            action={updateWeeklySchedule}
+          />
+        </div>
+      </section>
 
       <section className="mt-8 rounded-2xl border border-border bg-card p-6">
         <h2 className="font-serif text-lg text-foreground">Close a date</h2>

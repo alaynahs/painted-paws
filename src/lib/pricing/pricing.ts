@@ -1,3 +1,4 @@
+import { DEFAULT_WEEKLY_SCHEDULE, type WeeklySchedule } from "@/lib/booking-hours";
 import type { CoatLength } from "./breeds";
 import { daysUntil } from "../promotions/helpers";
 
@@ -511,6 +512,9 @@ export interface PricingConfig {
   // self-booking (createAppointment); admin bookings (adminCreateAppointment)
   // have never gone through this check at all.
   maxAppointmentsPerDay: number;
+  // Which start times customers can book on each weekday (index 0 =
+  // Sunday). Edited from /admin/availability. See booking-hours.ts.
+  weeklySchedule: WeeklySchedule;
 }
 
 const byCoat = (short: number, long: number): WeightCoatPrice => ({ short, long });
@@ -577,6 +581,7 @@ export const DEFAULT_PRICING_CONFIG: PricingConfig = {
   doodleMix: { bath45Plus: 70, trim45Plus: 85, haircut45Plus: 105 },
   advanceBookingDiscount: { active: true, amount: 5, minLeadWeeks: 4 },
   maxAppointmentsPerDay: 3,
+  weeklySchedule: DEFAULT_WEEKLY_SCHEDULE,
 };
 
 // Single source of truth for whether a booking qualifies for the advance
