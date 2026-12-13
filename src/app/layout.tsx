@@ -33,20 +33,20 @@ export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
   ),
-  title: "Painted Paws | Boutique Dog Grooming in Austin, TX",
+  title: "Painted Paws | Dog & Cat Grooming in Pflugerville & Austin, TX",
   description:
-    "One-on-one, in-home dog grooming in Austin, TX. No kennels, no crowds. Just your dog and a dedicated groomer, by appointment.",
+    "One-on-one dog and cat grooming in a calm in-home studio in Pflugerville, just north of Austin. No kennels, no crowds. By appointment.",
   openGraph: {
-    title: "Painted Paws | Boutique Dog Grooming in Austin, TX",
+    title: "Painted Paws | Dog & Cat Grooming in Pflugerville & Austin, TX",
     description:
-      "One-on-one, in-home dog grooming in Austin, TX. No kennels, no crowds. Just your dog and a dedicated groomer, by appointment.",
+      "One-on-one dog and cat grooming in a calm in-home studio in Pflugerville, just north of Austin. No kennels, no crowds. By appointment.",
     images: [{ url: "/og-image.jpg", width: 1200, height: 630 }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Painted Paws | Boutique Dog Grooming in Austin, TX",
+    title: "Painted Paws | Dog & Cat Grooming in Pflugerville & Austin, TX",
     description:
-      "One-on-one, in-home dog grooming in Austin, TX. No kennels, no crowds. Just your dog and a dedicated groomer, by appointment.",
+      "One-on-one dog and cat grooming in a calm in-home studio in Pflugerville, just north of Austin. No kennels, no crowds. By appointment.",
     images: ["/og-image.jpg"],
   },
 };
@@ -77,7 +77,7 @@ export default async function RootLayout({
     areaServed: ["Pflugerville, TX", "Austin, TX"],
     priceRange: "$$",
     description:
-      "One-on-one, in-home dog grooming in the Austin, TX area. No kennels, no crowds — just your dog and a dedicated groomer, by appointment.",
+      "One-on-one, in-home dog and cat grooming in Pflugerville, serving the Austin, TX area. No kennels, no crowds — just your pet and a dedicated groomer, by appointment.",
   };
 
   return (

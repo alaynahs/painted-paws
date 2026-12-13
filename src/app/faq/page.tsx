@@ -1,13 +1,15 @@
 import Link from "next/link";
 import FaqSearch from "@/components/faq-search";
+import { pageMeta } from "@/lib/seo";
 import {
   BUSINESS_PHONE_DISPLAY,
   BUSINESS_PHONE_TEL,
 } from "@/lib/notifications/templates";
 
-export const metadata = {
-  title: "FAQ | Painted Paws",
-};
+export const metadata = pageMeta(
+  "Grooming FAQ: Booking, Prices & Policies | Painted Paws",
+  "Answers about booking, pricing, vaccines, drop-off and pick-up at Painted Paws in Pflugerville, TX.",
+);
 
 const faqGroups = [
   {
@@ -19,7 +21,7 @@ const faqGroups = [
       },
       {
         q: "How do I book?",
-        a: "Create a free account and book online in a couple minutes. Pricing is calculated live for your pet's breed, weight, and coat.",
+        a: "Book online in a couple minutes, no account needed to start. Add your pet and pricing is calculated live for their breed, weight, and coat.",
       },
       {
         q: "Can I book just a nail trim or ear cleaning, without a bath or haircut?",

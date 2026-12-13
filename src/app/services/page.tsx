@@ -1,5 +1,11 @@
 import ServicesExplorer from "@/components/services-explorer";
 import { getPricingConfig } from "@/lib/pricing/config";
+import { pageMeta } from "@/lib/seo";
+
+export const metadata = pageMeta(
+  "Dog & Cat Grooming Prices | Painted Paws, Pflugerville TX",
+  "Baths, tidy-ups and full grooms for dogs, plus gentle bath services for cats. See prices for your pet's size and coat, then book online.",
+);
 
 export default async function ServicesPage() {
   const config = await getPricingConfig();

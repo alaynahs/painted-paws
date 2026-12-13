@@ -10,6 +10,12 @@ import {
   type GroomPackService,
 } from "@/lib/pricing/pricing";
 import { getPricingConfig } from "@/lib/pricing/config";
+import { pageMeta } from "@/lib/seo";
+
+export const metadata = pageMeta(
+  "Monthly Grooming Memberships & Groom Packs | Painted Paws",
+  "Keep your pet on a regular grooming schedule with a monthly membership or a pre-paid groom pack.",
+);
 
 export default async function MembershipPage({
   searchParams,

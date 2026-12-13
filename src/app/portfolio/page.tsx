@@ -3,6 +3,12 @@ import PawIcon from "@/components/paw-icon";
 import PortfolioGallery from "@/components/portfolio-gallery";
 import ReviewList from "@/components/review-list";
 import { createClient } from "@/lib/supabase/server";
+import { pageMeta } from "@/lib/seo";
+
+export const metadata = pageMeta(
+  "Grooming Photos & Reviews | Painted Paws, Pflugerville TX",
+  "Recent grooms and real customer reviews from our one-on-one grooming studio in Pflugerville, TX.",
+);
 
 const testimonials = [
   {

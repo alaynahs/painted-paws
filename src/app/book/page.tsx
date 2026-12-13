@@ -23,6 +23,12 @@ import {
   BUSINESS_PHONE_DISPLAY,
   BUSINESS_PHONE_TEL,
 } from "@/lib/notifications/templates";
+import { pageMeta } from "@/lib/seo";
+
+export const metadata = pageMeta(
+  "Book a Grooming Appointment Online | Painted Paws",
+  "Add your pet, see your price and pick a time in a couple of minutes. No account needed to start.",
+);
 
 export default async function BookPage({
   searchParams,
