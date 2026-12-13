@@ -1,13 +1,8 @@
 import Link from "next/link";
 import PawIcon from "@/components/paw-icon";
-import RevealOnScroll from "@/components/reveal-on-scroll";
+import PortfolioGallery from "@/components/portfolio-gallery";
+import ReviewList from "@/components/review-list";
 import { createClient } from "@/lib/supabase/server";
-
-const creativeGrooms = [
-  { caption: "Accent Color Pop", tag: "Ears & Tail" },
-  { caption: "Showstopper Makeover", tag: "Multiple Accents" },
-  { caption: "Fantasy Transformation", tag: "Full Design" },
-];
 
 const testimonials = [
   {
@@ -60,47 +55,6 @@ const testimonials = [
   },
 ];
 
-function PhotoTile({
-  caption,
-  tag,
-  src,
-  comingSoon = false,
-}: {
-  caption: string;
-  tag: string;
-  src?: string;
-  comingSoon?: boolean;
-}) {
-  return (
-    <div className="group overflow-hidden rounded-2xl border border-border bg-card">
-      <div className="relative flex aspect-square flex-col items-center justify-center gap-3 overflow-hidden border-b border-border bg-accent-tint text-muted">
-        {comingSoon && (
-          <span className="absolute top-3 right-3 rounded-full bg-accent px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-white shadow-sm">
-            Coming Soon
-          </span>
-        )}
-        {src ? (
-          // eslint-disable-next-line @next/next/no-img-element -- dynamic portfolio photos, not known at build time
-          <img
-            src={src}
-            alt={caption}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <>
-            <PawIcon className="h-8 w-8 opacity-40" />
-            <span className="text-xs">Photo coming soon</span>
-          </>
-        )}
-      </div>
-      <div className="p-4">
-        <p className="font-serif text-base text-foreground">{caption}</p>
-        <p className="mt-0.5 text-xs text-muted">{tag}</p>
-      </div>
-    </div>
-  );
-}
-
 export default async function PortfolioPage() {
   const supabase = await createClient();
   const { data: photos } = await supabase
@@ -117,100 +71,71 @@ export default async function PortfolioPage() {
       .publicUrl,
   }));
 
+  // The longest, most detailed review gets the spotlight; the rest follow.
+  const featured = testimonials.find((t) => t.attribution === "A very happy pet parent") ?? testimonials[0];
+  const others = testimonials.filter((t) => t !== featured);
+
   return (
-    <div>
-      <section className="mx-auto max-w-4xl px-6 pt-16 pb-10 text-center">
+    <div className="mx-auto max-w-6xl px-6 pt-14 pb-20">
+      <header className="mx-auto max-w-2xl text-center">
         <p className="text-sm font-medium tracking-wide text-accent-dark uppercase">
           Portfolio
         </p>
-        <h1 className="mt-3 font-serif text-4xl text-foreground">
+        <h1 className="mt-3 font-serif text-4xl text-foreground sm:text-5xl">
           Every dog has a story.
         </h1>
-        <p className="mx-auto mt-4 max-w-2xl text-muted">
-          A look at recent transformations, from a refreshing bath and
-          breed-standard cut to a full creative makeover. More real photos
-          added as they come in.
+        <p className="mt-4 text-muted">
+          Real pups, fresh from the table. From a simple bath and blow-out to
+          a breed-standard cut. Tap any photo to see it bigger.
         </p>
-      </section>
+      </header>
 
-      <section className="mx-auto max-w-6xl px-6 py-10">
-        <h2 className="font-serif text-2xl text-foreground">
-          Recent Grooms
+      <PortfolioGallery photos={transformations} />
+
+      <section className="mt-14">
+        <figure className="rounded-3xl bg-accent-tint px-6 py-8 text-center sm:px-10">
+          <PawIcon className="mx-auto h-6 w-6 text-accent-dark" />
+          <blockquote className="mx-auto mt-3 max-w-3xl font-serif text-xl leading-snug text-foreground italic sm:text-2xl">
+            &ldquo;{featured.quote}&rdquo;
+          </blockquote>
+          <figcaption className="mt-3.5 text-[13px] font-semibold tracking-wide text-accent-dark uppercase">
+            {featured.attribution}
+          </figcaption>
+        </figure>
+
+        <h2 className="mt-10 font-serif text-2xl text-foreground sm:text-[26px]">
+          What pet parents say
         </h2>
-        <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {transformations.map((t, i) => (
-            <RevealOnScroll key={t.id} delay={(i % 3) * 100}>
-              <PhotoTile caption={t.caption} tag={t.tag} src={t.src} />
-            </RevealOnScroll>
-          ))}
-        </div>
+        <ReviewList reviews={others} initial={6} />
       </section>
 
-      <section className="border-t border-border bg-card">
-        <div className="mx-auto max-w-6xl px-6 py-14">
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="font-serif text-2xl text-foreground">
-              Creative Grooming
-            </h2>
-            <span className="rounded-full bg-accent px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-white">
-              Coming Soon
-            </span>
-          </div>
-          <p className="mt-2 text-sm text-muted">
-            Bold color and full design transformations, applied with pet-safe
-            dye. Not bookable yet. Check back soon!
+      <section className="mt-11 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-border px-6 py-5">
+        <div>
+          <p className="font-semibold text-foreground">
+            Creative grooming photos are coming soon
           </p>
-          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {creativeGrooms.map((t, i) => (
-              <RevealOnScroll key={t.caption} delay={(i % 3) * 100}>
-                <PhotoTile caption={t.caption} tag={t.tag} comingSoon />
-              </RevealOnScroll>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="border-t border-border bg-accent-tint">
-        <div className="mx-auto max-w-6xl px-6 py-14">
-          <h2 className="text-center font-serif text-2xl text-foreground">
-            What Pet Parents Say
-          </h2>
-          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {testimonials.map((t, i) => (
-              <RevealOnScroll
-                key={t.attribution}
-                delay={(i % 3) * 100}
-                className="rounded-2xl border border-border bg-card p-6"
-              >
-                <PawIcon className="h-5 w-5 text-accent-dark" />
-                <p className="mt-3 font-serif text-base italic text-foreground">
-                  &ldquo;{t.quote}&rdquo;
-                </p>
-                <p className="mt-3 text-xs font-medium tracking-wide text-muted uppercase">
-                  {t.attribution}
-                </p>
-              </RevealOnScroll>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="border-t border-border">
-        <RevealOnScroll className="mx-auto max-w-6xl px-6 py-16 text-center">
-          <h2 className="font-serif text-3xl text-foreground">
-            Ready to see your pup here?
-          </h2>
-          <p className="mx-auto mt-3 max-w-xl text-muted">
-            Book an appointment and let&apos;s create something your dog will
-            wear proudly.
+          <p className="mt-0.5 text-sm text-muted">
+            Pet-safe color pops and full designs. We&apos;ll add them here as
+            soon as they&apos;re ready.
           </p>
-          <Link
-            href="/book"
-            className="mt-8 inline-block rounded-full bg-accent px-8 py-3 text-sm font-medium text-white transition-colors hover:bg-accent-dark"
-          >
-            Book Now
-          </Link>
-        </RevealOnScroll>
+        </div>
+        <span className="rounded-full bg-border/70 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-foreground/80 uppercase">
+          Coming soon
+        </span>
+      </section>
+
+      <section className="mt-11 rounded-3xl bg-accent px-6 py-8 text-center text-white">
+        <h2 className="font-serif text-[28px]">Ready to see your pup here?</h2>
+        <p className="mx-auto mt-1.5 max-w-md text-[15px] text-white/85">
+          Book an appointment and let&apos;s create something your dog will
+          wear proudly.
+        </p>
+        <Link
+          href="/book"
+          className="mt-5 inline-block rounded-full bg-white px-7 py-3 text-sm font-semibold text-[#2c5770] transition-colors hover:bg-white/90"
+        >
+          Book an appointment
+        </Link>
       </section>
     </div>
   );
