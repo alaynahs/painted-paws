@@ -59,7 +59,10 @@ export default function ReferAFriendCard({
   }
 
   return (
-    <section className="mt-8 rounded-2xl border border-border bg-card p-6">
+    <section
+      id="refer"
+      className="mt-8 scroll-mt-6 rounded-2xl border border-border bg-card p-6"
+    >
       <h2 className="font-serif text-lg text-foreground">Refer a Friend</h2>
       <p className="mt-2 text-sm text-muted">
         {intro ??

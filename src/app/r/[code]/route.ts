@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
   REFERRAL_COOKIE,
@@ -26,6 +27,16 @@ export async function GET(
       .maybeSingle();
 
     if (referrer) {
+      // Customers opening their own link go to their account page, where the
+      // share card is, instead of the friend sign-up page.
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user?.id === referrer.id) {
+        return NextResponse.redirect(`${origin}/account`);
+      }
+
       const response = NextResponse.redirect(`${origin}/signup?referred=1`);
       response.cookies.set(REFERRAL_COOKIE, code, {
         maxAge: REFERRAL_COOKIE_MAX_AGE,

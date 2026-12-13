@@ -547,14 +547,16 @@ export function postVisitThankYouEmail(vars: {
   reviewUrl: string;
   pickupDropoff: boolean;
   includePhotos: boolean;
-  // The customer's personal friend-referral link, when they have one.
+  // Set when the customer has a referral link. Only decides whether the
+  // referral lines show: the email links to the share card on their own
+  // review page, since /r/<code> itself is meant for the friend.
   referralUrl?: string | null;
 }): EmailContent {
   const referralLines = vars.referralUrl
     ? `
 
-Know someone who'd love us too? Share your link: your friend gets 10% off their first booking, and you get 10% off your next one once they book.
-[Share your referral link](${vars.referralUrl})`
+Know someone who'd love us too? Your friend gets 10% off their first booking, and you get 10% off your next one once they've booked and paid.
+[Get your link to share](${vars.reviewUrl}#refer)`
     : "";
 
   if (!vars.includePhotos) {
