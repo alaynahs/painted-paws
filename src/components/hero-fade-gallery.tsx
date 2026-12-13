@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import PawIcon from "./paw-icon";
 
 export interface GalleryItem {
@@ -80,11 +81,13 @@ export default function HeroFadeGallery({
           }`}
         >
           {item.src ? (
-            // eslint-disable-next-line @next/next/no-img-element -- dynamic portfolio photos, not known at build time
-            <img
+            <Image
               src={item.src}
               alt={item.caption}
-              className="absolute inset-0 h-full w-full object-cover"
+              fill
+              sizes="(min-width: 1024px) 480px, 100vw"
+              priority={i === 0}
+              className="object-cover"
             />
           ) : (
             <>
@@ -134,13 +137,7 @@ export default function HeroFadeGallery({
         </>
       )}
 
-      {items[index]?.src && items[index].caption && (
-        <div className="pointer-events-none absolute bottom-4 left-4 max-w-[55%] rounded-xl bg-card/95 px-3 py-2 text-[13px] leading-snug text-foreground shadow-sm">
-          {items[index].caption}
-        </div>
-      )}
-
-      <div className="absolute right-4 bottom-5 flex gap-1.5">
+      <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-1.5">
         {items.map((_, i) => (
           <span
             key={i}

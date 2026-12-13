@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 
 export interface PortfolioPhoto {
@@ -115,11 +116,12 @@ export default function PortfolioGallery({ photos }: { photos: PortfolioPhoto[] 
             className="group mb-2.5 block w-full break-inside-avoid text-left sm:mb-4"
           >
             <span className="block overflow-hidden rounded-2xl bg-accent-tint">
-              {/* eslint-disable-next-line @next/next/no-img-element -- dynamic portfolio photos, not known at build time */}
-              <img
+              <Image
                 src={p.src}
                 alt={p.tag ? `${p.caption}, ${p.tag}` : p.caption}
-                loading="lazy"
+                width={600}
+                height={750}
+                sizes="(min-width: 1024px) 270px, (min-width: 768px) 33vw, 50vw"
                 className="block h-auto w-full transition-transform duration-300 group-hover:scale-[1.015]"
               />
             </span>
@@ -145,11 +147,15 @@ export default function PortfolioGallery({ photos }: { photos: PortfolioPhoto[] 
             onClick={(e) => e.stopPropagation()}
             className="relative w-full max-w-xl overflow-hidden rounded-3xl bg-card"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- dynamic portfolio photos, not known at build time */}
-            <img
+            <Image
+              key={open.id}
               src={open.src}
               alt={open.tag ? `${open.caption}, ${open.tag}` : open.caption}
-              className="block max-h-[70vh] w-full bg-black object-contain"
+              width={1080}
+              height={1350}
+              sizes="(min-width: 640px) 576px, 100vw"
+              priority
+              className="block h-auto max-h-[70vh] w-full bg-black object-contain"
             />
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
               <div>

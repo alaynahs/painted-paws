@@ -268,13 +268,13 @@ export default async function Home() {
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {recentWork.map((p) => (
               <Link key={p.id} href="/portfolio" className="group block">
-                <div className="overflow-hidden rounded-2xl bg-accent-tint">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- photos come from the photo manager */}
-                  <img
+                <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-accent-tint">
+                  <Image
                     src={p.src}
                     alt={p.tag ? `${p.caption}, ${p.tag}` : p.caption}
-                    loading="lazy"
-                    className="aspect-[4/5] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                    fill
+                    sizes="(min-width: 1024px) 270px, 50vw"
+                    className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                   />
                 </div>
                 <p className="mt-2 font-serif text-base text-foreground">{p.caption}</p>
