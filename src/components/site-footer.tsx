@@ -8,7 +8,7 @@ import {
 export default function SiteFooter() {
   return (
     <footer className="border-t border-border bg-card">
-      <div className="mx-auto max-w-6xl px-6 py-12">
+      <div className="mx-auto max-w-6xl 2xl:max-w-7xl px-6 py-12">
         <div className="grid gap-10 sm:grid-cols-3">
           <div>
             <div className="flex items-center gap-2.5">

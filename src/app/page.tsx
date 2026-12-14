@@ -150,7 +150,7 @@ export default async function Home() {
       <TrackHomeLanding />
 
       {/* Hero */}
-      <section className="mx-auto max-w-6xl px-6 pt-5 pb-14 sm:pt-20 sm:pb-20">
+      <section className="mx-auto max-w-6xl 2xl:max-w-7xl px-6 pt-5 pb-14 sm:pt-20 sm:pb-20">
         <div className="grid items-center gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-12">
           <div className="max-w-2xl">
             <Eyebrow>
@@ -205,7 +205,7 @@ export default async function Home() {
 
       {/* How a visit works */}
       <section className="border-y border-border bg-card">
-        <div className="mx-auto max-w-6xl px-6 py-12 sm:py-16">
+        <div className="mx-auto max-w-6xl 2xl:max-w-7xl px-6 py-12 sm:py-16">
           <Eyebrow>How a visit works</Eyebrow>
           <h2 className="mt-2 font-serif text-3xl tracking-tight text-foreground sm:text-4xl">
             Easy for you. Calm for them.
@@ -229,7 +229,7 @@ export default async function Home() {
       </section>
 
       {/* Why Painted Paws */}
-      <section className="mx-auto max-w-6xl px-6 pt-14 pb-12 sm:pt-20">
+      <section className="mx-auto max-w-6xl 2xl:max-w-7xl px-6 pt-14 pb-12 sm:pt-20">
         <RevealOnScroll className="max-w-2xl">
           <Eyebrow>The Painted Paws difference</Eyebrow>
           <h2 className="mt-2 font-serif text-3xl tracking-tight text-foreground sm:text-4xl">
@@ -256,7 +256,7 @@ export default async function Home() {
 
       {/* Recent work */}
       {recentWork.length > 0 && (
-        <section className="mx-auto max-w-6xl px-6 pt-4 pb-14 sm:pb-20">
+        <section className="mx-auto max-w-6xl 2xl:max-w-7xl px-6 pt-4 pb-14 sm:pb-20">
           <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
             <h2 className="font-serif text-3xl tracking-tight text-foreground sm:text-4xl">
               Fresh off the table
@@ -287,7 +287,7 @@ export default async function Home() {
 
       {/* Meet your groomer */}
       <section className="bg-accent-tint">
-        <div className="mx-auto grid max-w-5xl items-center gap-8 px-6 py-14 sm:py-20 lg:grid-cols-[0.8fr_1.2fr] lg:gap-12">
+        <div className="mx-auto grid max-w-5xl items-center 2xl:max-w-6xl gap-8 px-6 py-14 sm:py-20 lg:grid-cols-[0.8fr_1.2fr] lg:gap-12">
           <RevealOnScroll className="mx-auto w-full max-w-[280px] lg:max-w-sm">
             <div className="relative aspect-[3/4] overflow-hidden rounded-3xl">
               <Image
@@ -333,7 +333,7 @@ export default async function Home() {
       </section>
 
       {/* Reviews */}
-      <section className="mx-auto max-w-6xl px-6 pt-14 pb-12 sm:pt-20">
+      <section className="mx-auto max-w-6xl 2xl:max-w-7xl px-6 pt-14 pb-12 sm:pt-20">
         <div className="text-center">
           <Eyebrow>What pet parents say</Eyebrow>
           <h2 className="mt-2 font-serif text-3xl tracking-tight text-foreground sm:text-4xl">
@@ -346,7 +346,7 @@ export default async function Home() {
       </section>
 
       {/* Closing */}
-      <section className="mx-auto max-w-6xl px-6 pb-16 sm:pb-20">
+      <section className="mx-auto max-w-6xl 2xl:max-w-7xl px-6 pb-16 sm:pb-20">
         <div className="rounded-3xl bg-accent px-6 py-10 text-center text-white">
           <h2 className="font-serif text-3xl tracking-tight sm:text-4xl">
             Ready for your pup&apos;s (or kitty&apos;s) spa day?

@@ -53,6 +53,16 @@
   --pastel-mint: #2b3f37;
 }
 
+/*
+ * Big desktop screens (most PC monitors are 1920px wide): grow the whole
+ * site a little so it doesn't sit small in the middle of the screen.
+ * 100% (16px) up to ~1700px wide, 18px at 1920px, up to 20px on very wide
+ * screens. Laptops, tablets and phones are unchanged.
+ */
+html {
+  font-size: clamp(100%, 0.9375vw, 125%);
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

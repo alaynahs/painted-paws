@@ -11,7 +11,7 @@ export default async function ServicesPage() {
   const config = await getPricingConfig();
 
   return (
-    <div className="mx-auto max-w-6xl px-6 pt-14 pb-20">
+    <div className="mx-auto max-w-6xl 2xl:max-w-7xl px-6 pt-14 pb-20">
       <header className="mx-auto max-w-2xl text-center">
         <p className="text-sm font-medium tracking-wide text-accent-dark uppercase">
           Services &amp; prices
