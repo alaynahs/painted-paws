@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/supabase/admin";
 import AppointmentListCard from "@/components/appointment-list-card";
+import AdminTodayCard from "@/components/admin-today-card";
+import { getPricingConfig } from "@/lib/pricing/config";
+import { weekdayOfISODate } from "@/lib/booking-hours";
+import { todayInCentral } from "@/lib/format";
 import MissingHaircutNotes, {
   type MissingNoteItem,
 } from "@/components/missing-haircut-notes";
@@ -25,8 +29,10 @@ function addDays(dateStr: string, n: number) {
   return toISO(d);
 }
 
+// The business's own "today" (Central time), not the server's, which runs
+// in UTC and would flip to tomorrow around 6-7pm.
 function todayISO() {
-  return toISO(new Date());
+  return todayInCentral();
 }
 
 // Always show a full calendar week, Monday through Sunday, rather than a
@@ -131,6 +137,51 @@ export default async function AdminDashboardPage({
     .order("appointment_hour", { ascending: true })
     .order("appointment_minute", { ascending: true });
 
+  // Today's dogs and the next 7 days, for the "Today" card at the top.
+  const today = todayISO();
+  const next7End = addDays(today, 6);
+  const [{ data: todaysAppointments }, { data: upcoming }, { data: blocks }, config] =
+    await Promise.all([
+      supabase
+        .from("appointments")
+        .select(
+          "*, pets(id, name, species), profiles:customer_id(full_name, phone, email)",
+        )
+        .neq("status", "cancelled")
+        .eq("appointment_date", today)
+        .order("appointment_hour", { ascending: true })
+        .order("appointment_minute", { ascending: true }),
+      supabase
+        .from("appointments")
+        .select("appointment_date")
+        .neq("status", "cancelled")
+        .gte("appointment_date", today)
+        .lte("appointment_date", next7End),
+      supabase
+        .from("blocked_slots")
+        .select("blocked_date")
+        .is("blocked_hour", null)
+        .gte("blocked_date", today)
+        .lte("blocked_date", next7End),
+      getPricingConfig(),
+    ]);
+
+  // Open spots = room left under the daily limit on each open day (not a
+  // closed weekday, not a fully blocked day), today through 6 days out.
+  const blockedDays = new Set((blocks ?? []).map((b) => b.blocked_date as string));
+  const countByDay = new Map<string, number>();
+  for (const a of upcoming ?? []) {
+    const d = a.appointment_date as string;
+    countByDay.set(d, (countByDay.get(d) ?? 0) + 1);
+  }
+  let openSpots = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(today, i);
+    if (blockedDays.has(d)) continue;
+    if ((config.weeklySchedule[weekdayOfISODate(d)] ?? []).length === 0) continue;
+    openSpots += Math.max(0, config.maxAppointmentsPerDay - (countByDay.get(d) ?? 0));
+  }
+
   const byDay: Record<string, NonNullable<typeof appointments>> = {};
   for (const day of days) byDay[day] = [];
   for (const appt of appointments ?? []) {
@@ -179,7 +230,13 @@ export default async function AdminDashboardPage({
         </div>
       </div>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <AdminTodayCard
+        dateLabel={formatDayHeader(today)}
+        appointments={todaysAppointments ?? []}
+        openSpots={openSpots}
+      />
+
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Link
           href="/admin/pricing"
           className="rounded-xl border border-border bg-card p-4 text-center text-sm font-medium whitespace-nowrap text-foreground transition-colors hover:border-accent-dark hover:text-accent-dark"
@@ -248,12 +305,21 @@ export default async function AdminDashboardPage({
         {days.map((day) => (
           <section
             key={day}
-            className="rounded-2xl border border-border bg-card p-5"
+            className={`rounded-2xl border p-5 ${
+              day === today ? "border-accent bg-accent-tint" : "border-border bg-card"
+            }`}
           >
             <h2 className="font-serif text-lg text-foreground">
               {formatDayHeader(day)}
+              {day === today ? " (today)" : ""}
             </h2>
-            {byDay[day].length > 0 ? (
+            {day === today ? (
+              <p className="mt-3 text-sm text-muted">
+                {byDay[day].length === 0
+                  ? "No dogs. Shown at the top."
+                  : `${byDay[day].length} ${byDay[day].length === 1 ? "dog" : "dogs"}. Shown at the top.`}
+              </p>
+            ) : byDay[day].length > 0 ? (
               <div className="mt-3 space-y-3">
                 {byDay[day].map((appt) => (
                   <AppointmentListCard key={appt.id} appt={appt} />
