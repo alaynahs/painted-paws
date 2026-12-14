@@ -20,3 +20,13 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.startsWith("https://www.")
 export function referralLink(code: string) {
   return `${SITE_URL}/r/${code}`;
 }
+
+// Shared coupon codes (made at /admin/coupons, e.g. the one printed on the
+// business cards) that, once applied at checkout, ask the new customer who
+// sent them. Naming a customer gives that person the normal referral
+// reward: 10% off once this new customer's first booking is paid.
+export const ASK_WHO_REFERRED_CODES = ["WELCOME10"];
+
+export function asksWhoReferred(code: string | undefined | null) {
+  return ASK_WHO_REFERRED_CODES.includes((code ?? "").trim().toUpperCase());
+}

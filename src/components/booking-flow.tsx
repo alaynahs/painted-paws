@@ -39,6 +39,8 @@ import {
 import { getActivePromotion, type ActivePromotion } from "@/lib/promotions/actions";
 import { promotionAppliesToDate } from "@/lib/promotions/helpers";
 import { getCustomerCoupons, redeemCouponCode } from "@/lib/coupons/actions";
+import { asksWhoReferred } from "@/lib/referrals/constants";
+import { submitWhoReferred } from "@/lib/referrals/actions";
 import { logBookingStep } from "@/lib/analytics/booking-funnel";
 import { getOrCreateVisitorId } from "@/lib/analytics/visitor-id";
 import {
@@ -344,6 +346,22 @@ export default function BookingFlow({
   const [couponCodeError, setCouponCodeError] = useState<string | null>(null);
   const [couponCodeSubmitting, setCouponCodeSubmitting] = useState(false);
   const [couponCodeApplied, setCouponCodeApplied] = useState(false);
+  // After a welcome code (WELCOME10), ask who sent them so that friend gets
+  // 10% off too. Purely optional: skipping changes nothing about the price.
+  const [referralAsk, setReferralAsk] = useState<"hidden" | "asking" | "thanks">(
+    "hidden",
+  );
+  const [referralAnswer, setReferralAnswer] = useState("");
+  const [referralSubmitting, setReferralSubmitting] = useState(false);
+  async function handleSubmitWhoReferred() {
+    if (!referralAnswer.trim()) return;
+    setReferralSubmitting(true);
+    await submitWhoReferred(referralAnswer);
+    setReferralSubmitting(false);
+    // Same thank-you whatever happened, so the box never reveals whether
+    // someone is (or isn't) a customer; the owner gets the details by email.
+    setReferralAsk("thanks");
+  }
   const couponActive = mode === "create" && customerCoupons.length > 0 && applyCoupon;
   const couponPercent = couponActive
     ? customerCoupons.reduce((sum, c) => sum + (c.discountPercent ?? 0), 0)
@@ -372,6 +390,7 @@ export default function BookingFlow({
     ]);
     setApplyCoupon(true);
     setCouponCodeApplied(true);
+    if (asksWhoReferred(couponCodeInput)) setReferralAsk("asking");
     setCouponCodeInput("");
   }
   // Admin bookings don't draw from the sitewide promo or a customer's saved
@@ -1774,6 +1793,58 @@ export default function BookingFlow({
               <p className="mt-2 text-xs text-accent-dark">{couponCodeError}</p>
             )}
           </div>
+        )}
+
+        {!isAdmin && mode === "create" && referralAsk === "asking" && (
+          <div className="mb-4 rounded-xl border border-accent-dark/40 bg-card px-3.5 py-3">
+            <p className="text-sm font-medium text-foreground/90">
+              Did a friend send you our way?
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              Tell us who, and they&apos;ll get 10% off their next groom too,
+              as our thank-you.
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={referralAnswer}
+                onChange={(e) => setReferralAnswer(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter would submit the whole booking form.
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleSubmitWhoReferred();
+                  }
+                }}
+                maxLength={120}
+                placeholder="Name, phone or email"
+                aria-label="Who referred you"
+                className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-accent-dark"
+              />
+              <button
+                type="button"
+                onClick={handleSubmitWhoReferred}
+                disabled={referralSubmitting || !referralAnswer.trim()}
+                className="rounded-full border border-accent-dark px-4 py-2 text-sm font-medium text-accent-dark transition-colors hover:bg-accent-dark hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {referralSubmitting ? "Saving…" : "Send"}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReferralAsk("hidden")}
+              className="mt-2 text-xs text-muted underline underline-offset-2 hover:text-foreground"
+            >
+              No one, skip this
+            </button>
+          </div>
+        )}
+
+        {!isAdmin && mode === "create" && referralAsk === "thanks" && (
+          <p className="mb-4 rounded-xl border border-accent-dark/40 bg-card px-3.5 py-2.5 text-sm text-foreground/90">
+            💛 Thank you! We&apos;ll make sure your friend gets their 10% off
+            once your booking is paid.
+          </p>
         )}
 
         {mode === "create" && customerCoupons.length > 0 && (
